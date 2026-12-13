@@ -1,0 +1,30 @@
+package com.microide.app.home
+
+/**
+ * App-shell feature catalog. Each entry maps to a backlog epic; [status] reflects what is actually
+ * implemented so the UI never advertises an untested capability (MI-155 / release gate rule).
+ */
+enum class FeatureStatus { AVAILABLE, IN_DEVELOPMENT, PLANNED }
+
+data class WorkspaceFeature(
+    val id: String,
+    val title: String,
+    val description: String,
+    val epic: String,
+    val status: FeatureStatus,
+)
+
+object Workspace {
+    val features: List<WorkspaceFeature> = listOf(
+        WorkspaceFeature("projects", "Projects", "Create, open and manage sketches", "EPIC 02", FeatureStatus.PLANNED),
+        WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino editing", "EPIC 03", FeatureStatus.PLANNED),
+        WorkspaceFeature("files", "File Explorer", "Project files and folders", "EPIC 02", FeatureStatus.PLANNED),
+        WorkspaceFeature("build", "Build", "Cloud compilation and diagnostics", "EPIC 06", FeatureStatus.PLANNED),
+        WorkspaceFeature("devices", "Devices", "Detect Arduino / ESP32 over USB", "EPIC 07", FeatureStatus.PLANNED),
+        WorkspaceFeature("serial", "Serial Monitor", "RX/TX, baud rate, ASCII/HEX", "EPIC 07", FeatureStatus.PLANNED),
+        WorkspaceFeature("upload", "Firmware Upload", "Flash firmware to the board", "EPIC 07", FeatureStatus.PLANNED),
+        WorkspaceFeature("boards", "Board Manager", "Boards, platforms and versions", "EPIC 04", FeatureStatus.PLANNED),
+    )
+
+    fun byStatus(status: FeatureStatus): List<WorkspaceFeature> = features.filter { it.status == status }
+}

@@ -1,0 +1,7 @@
+# Values come from the deployment environment (secrets manager), never from Git.
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+logging:
+  level:
+    root: INFO

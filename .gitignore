@@ -1,0 +1,61 @@
+# --- OS / IDE ---
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# --- Gradle / Kotlin ---
+.gradle/
+.kotlin/
+build/
+!**/src/**/build/
+out/
+local.properties
+
+# --- Android ---
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# --- iOS / Xcode ---
+xcuserdata/
+DerivedData/
+*.xcuserstate
+Pods/
+
+# --- Java / Spring ---
+target/
+*.class
+*.log
+hs_err_pid*
+
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pem
+*.key
+google-services.json
+GoogleService-Info.plist
+client_secret*.json
+secrets/
+
+# --- Build artifacts / firmware ---
+*.hex
+*.bin
+*.elf
+*.uf2
+artifacts/
+
+# --- Archived doc bundles (source docs are tracked as markdown) ---
+*.zip

@@ -1,0 +1,7 @@
+# Developer machine. Datasource / object storage will be added in MI-101 / MI-104 via infra/docker-compose.
+server:
+  port: 8080
+management:
+  endpoint:
+    health:
+      show-details: always

@@ -1,0 +1,4 @@
+# Values come from the deployment environment (CI secret store / secrets manager), never from Git.
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
