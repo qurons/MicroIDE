@@ -1,0 +1,28 @@
+# feature:editor
+
+Kod muharriri moduli. Hozircha MI-030 PoC holatida: ikkita engine bir xil contract orqali solishtiriladi.
+
+| Paket | Mazmun |
+|---|---|
+| `api/` | `CodeEditorController` — editor adapter chegarasi (TAD §4.5). Feature kodi faqat shuni ishlatadi |
+| `highlight/` | `CppLexer` (C/C++/Arduino, qatorma-qator), `DocumentHighlighter` (incremental), `SyntaxColors` |
+| `history/` | `EditHistory` — diff asosidagi undo/redo (native history'si yo'q engine'lar uchun) |
+| `engine/` | `EditorEngine` + `platformEditorEngines()` (expect/actual) |
+| `compose/` | A nomzod: Compose `BasicTextField` + highlighter (Android + iOS) |
+| `androidMain/sora/` | B nomzod: Sora Editor 0.24.7 (`AndroidView`), `CppLexer` asosidagi `Language` |
+| `lab/` | `SampleSources` (deterministik benchmark fayllari), `EditorLabScreen` |
+
+Natija va qaror: [ADR-0006](../../../docs/adr/0006-editor-selection.md),
+o'lchovlar: [docs/benchmarks/MI-030-editor.md](../../../docs/benchmarks/MI-030-editor.md).
+
+## Benchmark
+
+```bash
+./gradlew :androidApp:assembleBenchmark            # R8, non-debuggable
+adb install -r androidApp/build/outputs/apk/benchmark/androidApp-benchmark.apk
+adb shell am start -n com.microide.android.benchmark/com.microide.android.bench.EditorBenchmarkActivity \
+    --es engines sora,compose --es sizes 1000,10000,50000,100000
+adb logcat -s MicroIDE-Bench:I                      # yoki: files/editor-bench.md
+```
+
+Debug build'da o'lchamang — Compose debug rejimida bir necha baravar sekin.

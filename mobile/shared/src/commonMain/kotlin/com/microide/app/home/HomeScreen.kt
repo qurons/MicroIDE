@@ -26,7 +26,10 @@ import com.microide.app.designsystem.MinTouchTarget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(features: List<WorkspaceFeature> = Workspace.features) {
+fun HomeScreen(
+    features: List<WorkspaceFeature> = Workspace.features,
+    onFeatureClick: (String) -> Unit = {},
+) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("MicroIDE", modifier = Modifier.semantics { heading() }) }) },
     ) { padding ->
@@ -48,14 +51,20 @@ fun HomeScreen(features: List<WorkspaceFeature> = Workspace.features) {
                     modifier = Modifier.padding(bottom = spacing.sm),
                 )
             }
-            items(features, key = { it.id }) { feature -> FeatureCard(feature) }
+            items(features, key = { it.id }) { feature ->
+                FeatureCard(feature, onClick = { onFeatureClick(feature.id) })
+            }
         }
     }
 }
 
 @Composable
-private fun FeatureCard(feature: WorkspaceFeature) {
-    Card(modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget)) {
+private fun FeatureCard(feature: WorkspaceFeature, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        enabled = feature.status != FeatureStatus.PLANNED,
+        modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+    ) {
         Row(
             modifier = Modifier.padding(MicroIdeTheme.spacing.lg),
             verticalAlignment = Alignment.CenterVertically,

@@ -33,7 +33,8 @@
 | kotlinx.coroutines | 1.11.0 | |
 | kotlinx.serialization | 1.11.0 | katalogda, hali ishlatilmagan |
 | AndroidX Activity Compose | 1.12.4 | |
-| Android SDK | compile/target 36, min 26 | |
+| Android SDK | compile 37, target 36, min 26 | compileSdk 37 — Sora Editor AAR talabi (ADR-0006) |
+| Sora Editor (`io.github.rosemoe:editor`) | 0.24.7 | LGPL-2.1, faqat Android; ADR-0006 |
 | Java (backend) | 21 LTS | |
 | Spring Boot | 4.1.3 | 4.1.x'ning so'nggi patch'i; 4.2.0 dastlabki patch'lardan keyin baholanadi |
 

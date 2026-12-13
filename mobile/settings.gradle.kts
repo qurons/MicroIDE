@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 include(":androidApp")
 include(":shared")
 include(":core:common")
+include(":feature:editor")

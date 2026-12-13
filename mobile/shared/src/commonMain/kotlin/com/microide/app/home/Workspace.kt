@@ -17,7 +17,7 @@ data class WorkspaceFeature(
 object Workspace {
     val features: List<WorkspaceFeature> = listOf(
         WorkspaceFeature("projects", "Projects", "Create, open and manage sketches", "EPIC 02", FeatureStatus.PLANNED),
-        WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino editing", "EPIC 03", FeatureStatus.PLANNED),
+        WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino editing (Editor Lab PoC)", "EPIC 03", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("files", "File Explorer", "Project files and folders", "EPIC 02", FeatureStatus.PLANNED),
         WorkspaceFeature("build", "Build", "Cloud compilation and diagnostics", "EPIC 06", FeatureStatus.PLANNED),
         WorkspaceFeature("devices", "Devices", "Detect Arduino / ESP32 over USB", "EPIC 07", FeatureStatus.PLANNED),

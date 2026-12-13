@@ -12,19 +12,21 @@ Oxirgi yangilanish: 2026-12-13. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 | MI-013 | Design system | PARTIAL | Token'lar, light/dark, Loading/Error/Empty state'lar. **Qolgan:** button/text field/dialog komponentlari, contrast tekshiruvi |
 | MI-100 | Spring Boot skeleton | DONE | Modul paketlari, profillar local/test/staging/prod, health + probes, secret'siz config |
 | MI-102 | API standards | PARTIAL | `/api/v1`, Problem Details + correlationId/timestamp, `X-Correlation-Id` filter. **Qolgan:** pagination, validation error formati, OpenAPI |
+| MI-030 | Editor technology evaluation | DONE | `feature/editor`: Sora vs Compose PoC, `CppLexer`/incremental highlighter/undo, Editor Lab ekrani, benchmark ([natijalar](benchmarks/MI-030-editor.md)). Qaror: Android — Sora ([ADR-0006](adr/0006-editor-selection.md), Accepted). iOS holati ADR'da qayd etilgan. Real qurilma o'lchovi va IME tekshiruvi MI-031 boshiga o'tkazildi |
 
 ## Oxirgi tekshiruv natijalari (2026-12-13, Windows 11)
 
 | Buyruq | Natija |
 |---|---|
-| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, 24/24 test, `androidApp-debug.apk` |
+| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleBenchmark` | BUILD SUCCESSFUL, 46/46 test, debug + benchmark APK |
+| Emulyator (API 36, x86_64): Editor Lab qo'lda + `EditorBenchmarkActivity` | Ishladi; raqamlar — [benchmarks/MI-030-editor.md](benchmarks/MI-030-editor.md) |
 | `backend: ./gradlew test` | BUILD SUCCESSFUL, 11/11 test (`-Xlint:all -Werror`) |
 
 iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 
 ## Keyingi qadamlar (TASK_BACKLOG §15 tartibida)
 
-1. **MI-030** — editor PoC (Sora Editor / Compose TextField / WebView+CodeMirror) → ADR-0006.
+1. **MI-031** — editor integration (Sora, MI-022 ga ham bog'liq): avval real qurilmada benchmark + IME tekshiruvi.
 2. **MI-120** — Android USB discovery PoC.
 3. **MI-012** — DI va navigation tanlovi.
 4. **MI-014** — Room KMP vs SQLDelight PoC.

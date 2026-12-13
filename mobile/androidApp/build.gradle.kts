@@ -24,6 +24,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // MI-030: release-like (R8, non-debuggable) build that carries the editor benchmark harness.
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            isDebuggable = false
+        }
     }
 
     compileOptions {
@@ -40,4 +48,8 @@ dependencies {
     implementation(projects.shared)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
+
+    // MI-030 editor benchmark harness (benchmark build type only).
+    "benchmarkImplementation"(projects.feature.editor)
+    "benchmarkImplementation"(libs.compose.foundation)
 }
