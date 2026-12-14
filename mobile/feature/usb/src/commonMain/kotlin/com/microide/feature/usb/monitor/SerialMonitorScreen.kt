@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.microide.feature.usb.serial.EchoLoopbackTransport
 import com.microide.feature.usb.serial.LineEnding
 import com.microide.feature.usb.serial.SerialSettings
 import kotlinx.coroutines.launch
@@ -43,14 +42,14 @@ import kotlinx.coroutines.launch
  * MI-122 "Serial Monitor Lab": live RX/TX log with timestamp, ASCII/HEX display, baud selection,
  * pause/resume, clear and export, plus a TX input with line-ending control.
  *
- * The PoC runs against [EchoLoopbackTransport] so the full loop is exercisable in-app without hardware;
- * production connects a real `CdcAcmSerialTransport` for a chosen device (MI-121 hardware step).
+ * [monitor] is injected by the app shell from the [com.microide.app.di.AppGraph] (MI-012 DI). The PoC graph
+ * supplies an [com.microide.feature.usb.serial.EchoLoopbackTransport]-backed monitor so the full loop runs
+ * without hardware; production injects a real `CdcAcmSerialTransport`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SerialMonitorScreen(onBack: () -> Unit) {
+fun SerialMonitorScreen(monitor: SerialMonitor, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val monitor = remember { SerialMonitor(EchoLoopbackTransport()) }
     val ui: SerialMonitorUiState by monitor.state.collectAsState()
 
     LaunchedEffect(Unit) { monitor.connect(scope, SerialSettings.DEFAULT) }

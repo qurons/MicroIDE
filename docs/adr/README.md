@@ -13,6 +13,7 @@ Format: `NNNN-sarlavha.md` — Context, Decision, Alternatives, Consequences. St
 | [0006](0006-editor-selection.md) | Code editor: Android — Sora Editor; Compose TextField rad etildi; iOS keyinroq | Accepted (Android) | TAD §7, MI-030 |
 | [0007](0007-database-and-storage.md) | PostgreSQL + S3-compatible object storage; mobil DB PoC | Accepted (backend) / Proposed (mobile) | TAD ADR-006, MI-014 |
 | [0008](0008-mobile-module-structure.md) | Mobil Gradle modul tuzilishi va AGP 9 KMP plugin | Accepted | MI-010 |
+| [0009](0009-di-and-navigation.md) | Mobil DI: manual AppGraph + CompositionLocal; navigation: typed back-stack Navigator (Koin/Voyager — upgrade yo'li) | Accepted | MI-012 |
 
 ## Ochiq masalalar (PoC talab qiladi)
 
@@ -28,5 +29,5 @@ Format: `NNNN-sarlavha.md` — Context, Decision, Alternatives, Consequences. St
 | 8 | iOS BLE/USB workflow | MI-162 | Yo'q |
 | 9 | Library/board package trust policy | MI-043, MI-130 | Ha — release uchun |
 | 10 | AI provider, privacy, narx | MI-163 | Yo'q |
-| 11 | DI framework (Koin yoki qo'lda) | MI-012 | Ha — feature ekranlar uchun |
+| 11 | ~~DI framework (Koin yoki qo'lda)~~ → **hal qilindi: manual AppGraph + typed Navigator** (Koin/Voyager upgrade yo'li) | MI-012 | Yo'q — [ADR-0009](0009-di-and-navigation.md) |
 | 12 | PROJ-OQ-001: app-private storage yoki SAF ham | SPEC-PROJ-001 | Ha — MI-021 uchun |

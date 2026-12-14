@@ -1,0 +1,9 @@
+package com.microide.app.navigation
+
+/** Typed app routes (MI-012). Replaces the ad-hoc string ids + private enum used for state routing. */
+sealed interface Route {
+    data object Home : Route
+    data object EditorLab : Route
+    data object UsbLab : Route
+    data object SerialMonitor : Route
+}

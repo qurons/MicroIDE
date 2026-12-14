@@ -2,40 +2,52 @@ package com.microide.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import com.microide.app.designsystem.MicroIdeTheme
+import com.microide.app.di.AppGraph
+import com.microide.app.di.LocalAppGraph
 import com.microide.app.home.HomeScreen
+import com.microide.app.navigation.Navigator
+import com.microide.app.navigation.Route
 import com.microide.feature.editor.lab.EditorLabScreen
 import com.microide.feature.usb.lab.UsbLabScreen
 import com.microide.feature.usb.monitor.SerialMonitorScreen
 
 /**
- * Root composable shared by Android and iOS. Minimal state-based routing until the navigation library
- * decision (MI-012).
+ * Root composable shared by Android and iOS (MI-012). Wires the [AppGraph] (DI) and a [Navigator]
+ * (typed back stack) and renders the current route. Android passes an [AppGraph] built from the
+ * Application; iOS uses the default graph.
  */
 @Composable
-fun App() {
+fun App(graph: AppGraph = remember { AppGraph() }) {
+    val navigator = remember { Navigator() }
     val dark = isSystemInDarkTheme()
-    var route by rememberSaveable { mutableStateOf(Route.HOME) }
     MicroIdeTheme(darkTheme = dark) {
-        when (route) {
-            Route.HOME -> HomeScreen(
-                onFeatureClick = { id ->
-                    when (id) {
-                        "editor" -> route = Route.EDITOR_LAB
-                        "devices" -> route = Route.USB_LAB
-                        "serial" -> route = Route.SERIAL_MONITOR
-                    }
-                },
-            )
-            Route.EDITOR_LAB -> EditorLabScreen(onBack = { route = Route.HOME }, darkTheme = dark)
-            Route.USB_LAB -> UsbLabScreen(onBack = { route = Route.HOME })
-            Route.SERIAL_MONITOR -> SerialMonitorScreen(onBack = { route = Route.HOME })
+        CompositionLocalProvider(LocalAppGraph provides graph) {
+            NavHost(navigator, graph, dark)
         }
     }
 }
 
-private enum class Route { HOME, EDITOR_LAB, USB_LAB, SERIAL_MONITOR }
+@Composable
+private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
+    val stack by navigator.stack.collectAsState()
+    when (stack.last()) {
+        Route.Home -> HomeScreen(
+            onFeatureClick = { id -> routeForId(id)?.let(navigator::navigate) },
+        )
+        Route.EditorLab -> EditorLabScreen(onBack = { navigator.back() }, darkTheme = dark)
+        Route.UsbLab -> UsbLabScreen(onBack = { navigator.back() })
+        Route.SerialMonitor -> SerialMonitorScreen(monitor = graph.serialMonitor, onBack = { navigator.back() })
+    }
+}
+
+private fun routeForId(id: String): Route? = when (id) {
+    "editor" -> Route.EditorLab
+    "devices" -> Route.UsbLab
+    "serial" -> Route.SerialMonitor
+    else -> null
+}
