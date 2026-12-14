@@ -1,0 +1,31 @@
+# feature/usb — USB discovery (MI-120 PoC)
+
+Platforma-mustaqil USB qurilma aniqlash logikasi va Android USB Host adapteri. Bu **PoC** — enumeration,
+VID/PID + interface tahlili, permission oqimi va detach boshqaruvini isbotlaydi; real qurilmada tekshirish
+hardware bosqichiga qoldirilgan (MI-121 / MI-155). Firmware upload va Serial Monitor bu modulda emas.
+
+## Qatlam
+
+| Qism | Joylashuv | Testlangan |
+|---|---|---|
+| `UsbId`, `UsbInterfaceInfo`, `UsbDeviceDescriptor`, `UsbEvent` | commonMain | ha (sof model) |
+| `UsbSerialChipsetCatalog` (CP210x/CH340/FTDI/PL2303/ESP/Arduino/CDC fallback) | commonMain | ha |
+| `BoardIdentifier` (ESP32-S3, Uno R3 geyristikasi) | commonMain | ha |
+| `reduceUsbState` + `UsbDiscoveryState` | commonMain | ha (barcha branch) |
+| `AndroidUsbDeviceSource` (`UsbManager` + broadcast) | androidMain | yo'q (framework, qurilma kerak) |
+| `UsbLabScreen` | commonMain | qisman (UI) |
+
+## Dizayn
+
+Domain/UI faqat `UsbDeviceSource` interfeysiga bog'liq (TAD §10.1, §14 "fake transport"). Android glue
+(`AndroidUsbDeviceSource`) `android.hardware.usb`ga izolyatsiya qilingan: enumeration `UsbManager.deviceList`,
+attach/detach/permission `BroadcastReceiver` orqali, receiver'lar Compose lifecycle bilan `start()/stop()`.
+iOS `UnsupportedUsbDeviceSource` qaytaradi (ADR-0001, Android-first).
+
+## Cheklovlar / keyingi qadamlar
+
+- Real USB serial board bilan attach/permission-denied/detach oqimi qurilmada tasdiqlanmagan (bu muhitda USB
+  Host yo'q) — MI-121 boshida hardware test matritsasi (MI-155).
+- Bu modul faqat **aniqlaydi**; interfeysni ochish, endpoint/bulk transfer va serial driver tanlovi MI-121.
+- Board geyristikasi konservativ; foydalanuvchi tanlovi (MI-042) authoritative hisoblanadi.
+- Sora'dagi LGPL kabi litsenziya masalasi yo'q: faqat Android framework API, qo'shimcha dependency yo'q.

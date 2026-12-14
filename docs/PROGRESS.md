@@ -13,6 +13,7 @@ Oxirgi yangilanish: 2026-12-13. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 | MI-100 | Spring Boot skeleton | DONE | Modul paketlari, profillar local/test/staging/prod, health + probes, secret'siz config |
 | MI-102 | API standards | PARTIAL | `/api/v1`, Problem Details + correlationId/timestamp, `X-Correlation-Id` filter. **Qolgan:** pagination, validation error formati, OpenAPI |
 | MI-030 | Editor technology evaluation | DONE | `feature/editor`: Sora vs Compose PoC, `CppLexer`/incremental highlighter/undo, Editor Lab ekrani, benchmark ([natijalar](benchmarks/MI-030-editor.md)). Qaror: Android — Sora ([ADR-0006](adr/0006-editor-selection.md), Accepted). iOS holati ADR'da qayd etilgan. Real qurilma o'lchovi va IME tekshiruvi MI-031 boshiga o'tkazildi |
+| MI-120 | Android USB discovery PoC | PARTIAL | `feature/usb`: `UsbDeviceSource` contract, `AndroidUsbDeviceSource` (UsbManager + attach/detach/permission broadcast), chipset katalogi (CP210x/CH340/FTDI/PL2303/ESP/Arduino/CDC), board geyristikasi, `reduceUsbState`, USB Discovery Lab ekrani. Sof logika unit-testlangan (permission-denied + detach fake-transport bilan). **Qolgan:** real USB serial board'da attach/permission/detach tasdiqi (bu muhitda USB Host yo'q) — MI-121/MI-155 boshiga |
 
 ## Oxirgi tekshiruv natijalari (2026-12-13, Windows 11)
 
@@ -24,10 +25,18 @@ Oxirgi yangilanish: 2026-12-13. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 
 iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 
+## Oxirgi tekshiruv natijalari (2026-12-14, macOS / JDK 25 / Gradle 9.7.0 / SDK android-37.0)
+
+| Buyruq | Natija |
+|---|---|
+| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **61/61 test** (core 21, shared 3, editor 22, **usb 15**), debug APK |
+
+MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. Real USB serial board'da attach/permission/detach tasdiqi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-121/MI-155 hardware bosqichiga qoldirildi.
+
 ## Keyingi qadamlar (TASK_BACKLOG §15 tartibida)
 
 1. **MI-031** — editor integration (Sora, MI-022 ga ham bog'liq): avval real qurilmada benchmark + IME tekshiruvi.
-2. **MI-120** — Android USB discovery PoC.
+2. **MI-121** — USB serial transport adapter (MI-120 ustiga: interfeys ochish, bulk/control transfer, driver tanlovi PoC).
 3. **MI-012** — DI va navigation tanlovi.
 4. **MI-014** — Room KMP vs SQLDelight PoC.
 5. **MI-101** — PostgreSQL + Flyway + Testcontainers.

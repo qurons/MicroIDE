@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.home.HomeScreen
 import com.microide.feature.editor.lab.EditorLabScreen
+import com.microide.feature.usb.lab.UsbLabScreen
 
 /**
  * Root composable shared by Android and iOS. Minimal state-based routing until the navigation library
@@ -20,10 +21,18 @@ fun App() {
     var route by rememberSaveable { mutableStateOf(Route.HOME) }
     MicroIdeTheme(darkTheme = dark) {
         when (route) {
-            Route.HOME -> HomeScreen(onFeatureClick = { id -> if (id == "editor") route = Route.EDITOR_LAB })
+            Route.HOME -> HomeScreen(
+                onFeatureClick = { id ->
+                    when (id) {
+                        "editor" -> route = Route.EDITOR_LAB
+                        "devices" -> route = Route.USB_LAB
+                    }
+                },
+            )
             Route.EDITOR_LAB -> EditorLabScreen(onBack = { route = Route.HOME }, darkTheme = dark)
+            Route.USB_LAB -> UsbLabScreen(onBack = { route = Route.HOME })
         }
     }
 }
 
-private enum class Route { HOME, EDITOR_LAB }
+private enum class Route { HOME, EDITOR_LAB, USB_LAB }
