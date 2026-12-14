@@ -1,5 +1,7 @@
 package com.microide.backend.project;
 
+import com.microide.backend.audit.AuditEvent;
+import com.microide.backend.audit.AuditLogger;
 import com.microide.backend.auth.AccessControl;
 import com.microide.backend.auth.AuthPrincipal;
 import com.microide.backend.storage.Checksums;
@@ -9,10 +11,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Project CRUD + source-object management (MI-140). Every access is ownership-checked via
- * {@link AccessControl} (a foreign project surfaces as 404, not 403, so existence is not leaked); source
- * uploads verify the client-declared SHA-256 before storing in {@link ObjectStorage}, and downloads re-check
- * the stored digest for integrity.
+ * Project CRUD + source-object management + version history / restore-as-copy (MI-140 / MI-142). Every access
+ * is ownership-checked via {@link AccessControl} (a foreign project surfaces as 404, not 403, so existence is
+ * not leaked); source uploads verify SHA-256 and record an immutable snapshot for version history.
  */
 public class ProjectService {
 
@@ -21,11 +22,21 @@ public class ProjectService {
     private final ProjectRepository repository;
     private final ObjectStorage storage;
     private final AccessControl accessControl;
+    private final AuditLogger audit;
 
     public ProjectService(ProjectRepository repository, ObjectStorage storage, AccessControl accessControl) {
+        this(repository, storage, accessControl, new AuditLogger());
+    }
+
+    public ProjectService(
+            ProjectRepository repository,
+            ObjectStorage storage,
+            AccessControl accessControl,
+            AuditLogger audit) {
         this.repository = repository;
         this.storage = storage;
         this.accessControl = accessControl;
+        this.audit = audit;
     }
 
     public Project create(AuthPrincipal principal, String name, String boardFqbn) {
@@ -60,7 +71,44 @@ public class ProjectService {
         String key = sourceKey(id);
         storage.put(project.ownerId(), key, content, null, SOURCE_RETENTION);
         repository.updateSource(id, actual, key);
-        return requireVisible(principal, id);
+        Project updated = requireVisible(principal, id);
+
+        String snapKey = snapshotKey(id, updated.version());
+        storage.put(project.ownerId(), snapKey, content, null, SOURCE_RETENTION);
+        repository.recordSnapshot(UUID.randomUUID(), id, updated.version(), actual, snapKey, content.length);
+        return updated;
+    }
+
+    /** Lists immutable source snapshots for an owned project, newest version first (MI-142). */
+    public List<ProjectSnapshotRecord> listVersions(AuthPrincipal principal, UUID id) {
+        requireVisible(principal, id);
+        return repository.listSnapshots(id);
+    }
+
+    /**
+     * Restores an older snapshot as a brand-new project copy without mutating the original project (MI-142),
+     * recording a security audit event via {@link AuditLogger}.
+     */
+    public Project restoreVersionAsCopy(AuthPrincipal principal, UUID sourceProjectId, long version, String copyName) {
+        Project original = requireVisible(principal, sourceProjectId);
+        ProjectSnapshotRecord snapshot = repository.findSnapshot(sourceProjectId, version)
+                .orElseThrow(ProjectNotFoundException::new);
+        byte[] content = storage.get(original.ownerId(), snapshot.sourceObjectKey());
+        if (!Checksums.matches(snapshot.sourceSha256(), content)) {
+            throw new InvalidChecksumException();
+        }
+        String name = (copyName == null || copyName.isBlank())
+                ? original.name() + " (v" + version + " copy)"
+                : copyName.trim();
+        Project created = repository.create(UUID.randomUUID(), principal.userId(), name, original.boardFqbn());
+        Project populated = uploadSource(principal, created.id(), content, snapshot.sourceSha256());
+        audit.record(
+                principal.userId(),
+                "project.version.restore_copy",
+                "project",
+                populated.id().toString(),
+                AuditEvent.AuditOutcome.SUCCESS);
+        return populated;
     }
 
     public byte[] downloadSource(AuthPrincipal principal, UUID id) {
@@ -85,5 +133,9 @@ public class ProjectService {
 
     static String sourceKey(UUID id) {
         return "projects/" + id + "/source.zip";
+    }
+
+    static String snapshotKey(UUID id, long version) {
+        return "projects/" + id + "/snapshots/v" + version + ".zip";
     }
 }

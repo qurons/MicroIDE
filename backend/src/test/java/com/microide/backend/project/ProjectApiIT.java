@@ -1,5 +1,7 @@
 package com.microide.backend.project;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.microide.backend.audit.AuditLogger;
 import com.microide.backend.auth.AuthFilter;
 import com.microide.backend.auth.Role;
 import com.microide.backend.auth.TokenService;
@@ -43,6 +46,8 @@ class ProjectApiIT {
     private WebApplicationContext context;
     @Autowired
     private TokenService tokens;
+    @Autowired
+    private AuditLogger auditLogger;
     @Autowired
     private ObjectMapper json;
 
@@ -123,5 +128,67 @@ class ProjectApiIT {
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/projects/" + id).header("Authorization", bearer("alice")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void versionHistoryListsSnapshotsAndRestoresOlderVersionAsCopyWithAudit() throws Exception {
+        auditLogger.clearRecent();
+        MvcResult created = mvc.perform(post("/api/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", bearer("alice"))
+                        .content("{\"name\":\"Sensor\",\"boardFqbn\":\"esp32:esp32:esp32s3\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = json.readTree(created.getResponse().getContentAsString()).get("id").asString();
+
+        byte[] v2Bytes = "version-one-code".getBytes(StandardCharsets.UTF_8);
+        byte[] v3Bytes = "version-two-code".getBytes(StandardCharsets.UTF_8);
+        mvc.perform(post("/api/v1/projects/" + id + "/source")
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        .header("Authorization", bearer("alice"))
+                        .header("X-Checksum-Sha256", Checksums.sha256Hex(v2Bytes))
+                        .content(v2Bytes))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+        mvc.perform(post("/api/v1/projects/" + id + "/source")
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        .header("Authorization", bearer("alice"))
+                        .header("X-Checksum-Sha256", Checksums.sha256Hex(v3Bytes))
+                        .content(v3Bytes))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(3));
+
+        // Version list returns both snapshots newest first
+        mvc.perform(get("/api/v1/projects/" + id + "/versions").header("Authorization", bearer("alice")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].version").value(3))
+                .andExpect(jsonPath("$[1].version").value(2));
+
+        // Restore v2 as a brand-new project copy
+        MvcResult restored = mvc.perform(post("/api/v1/projects/" + id + "/versions/2/restore")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", bearer("alice"))
+                        .content("{\"name\":\"Sensor Restored\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Sensor Restored"))
+                .andExpect(jsonPath("$.boardFqbn").value("esp32:esp32:esp32s3"))
+                .andReturn();
+        String copyId = json.readTree(restored.getResponse().getContentAsString()).get("id").asString();
+        assertNotEquals(id, copyId);
+
+        // Copy has v2 bytes; original still has v3 bytes
+        mvc.perform(get("/api/v1/projects/" + copyId + "/source").header("Authorization", bearer("alice")))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(v2Bytes));
+        mvc.perform(get("/api/v1/projects/" + id + "/source").header("Authorization", bearer("alice")))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(v3Bytes));
+
+        // Audit event recorded for restore-as-copy
+        assertTrue(auditLogger.recentEvents().stream().anyMatch(e ->
+                "project.version.restore_copy".equals(e.action())
+                        && "alice".equals(e.actorId())
+                        && copyId.equals(e.resourceId())));
     }
 }

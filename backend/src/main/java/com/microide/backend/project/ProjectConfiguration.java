@@ -1,5 +1,6 @@
 package com.microide.backend.project;
 
+import com.microide.backend.audit.AuditLogger;
 import com.microide.backend.auth.AccessControl;
 import com.microide.backend.storage.ObjectStorage;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,7 +23,11 @@ public class ProjectConfiguration {
     }
 
     @Bean
-    ProjectService projectService(ProjectRepository repository, ObjectStorage storage, AccessControl accessControl) {
-        return new ProjectService(repository, storage, accessControl);
+    ProjectService projectService(
+            ProjectRepository repository,
+            ObjectStorage storage,
+            AccessControl accessControl,
+            AuditLogger auditLogger) {
+        return new ProjectService(repository, storage, accessControl, auditLogger);
     }
 }

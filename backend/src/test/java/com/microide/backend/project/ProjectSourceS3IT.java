@@ -162,5 +162,28 @@ class ProjectSourceS3IT {
         public void delete(UUID id) {
             rows.remove(id);
         }
+
+        private final java.util.List<ProjectSnapshotRecord> snapshots = new java.util.ArrayList<>();
+
+        @Override
+        public ProjectSnapshotRecord recordSnapshot(
+                UUID snapshotId, UUID projectId, long version, String sha256, String objectKey, long sizeBytes) {
+            ProjectSnapshotRecord rec = new ProjectSnapshotRecord(
+                    snapshotId, projectId, version, sha256, objectKey, sizeBytes, Instant.now());
+            snapshots.add(rec);
+            return rec;
+        }
+
+        @Override
+        public List<ProjectSnapshotRecord> listSnapshots(UUID projectId) {
+            return snapshots.stream().filter(s -> s.projectId().equals(projectId)).toList();
+        }
+
+        @Override
+        public Optional<ProjectSnapshotRecord> findSnapshot(UUID projectId, long version) {
+            return snapshots.stream()
+                    .filter(s -> s.projectId().equals(projectId) && s.version() == version)
+                    .findFirst();
+        }
     }
 }

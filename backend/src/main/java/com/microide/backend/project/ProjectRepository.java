@@ -11,7 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 /**
- * JdbcTemplate-backed project persistence (MI-140) over the Flyway-managed {@code project} table (V1–V3).
+ * JdbcTemplate-backed project persistence (MI-140 / MI-142) over the Flyway-managed {@code project} and
+ * {@code project_snapshot} tables (V1–V4).
  * A plain class (not a stereotype bean) so it is only wired when the datasource is present — see
  * {@link ProjectConfiguration}.
  */
@@ -63,6 +64,38 @@ public class ProjectRepository {
 
     public void delete(UUID id) {
         jdbc.update("DELETE FROM project WHERE id = ?", id);
+    }
+
+    private static final RowMapper<ProjectSnapshotRecord> SNAPSHOT_MAPPER = (ResultSet rs, int n) ->
+            new ProjectSnapshotRecord(
+                    UUID.fromString(rs.getString("id")),
+                    UUID.fromString(rs.getString("project_id")),
+                    rs.getLong("version"),
+                    rs.getString("source_sha256"),
+                    rs.getString("source_object_key"),
+                    rs.getLong("size_bytes"),
+                    toInstant(rs.getTimestamp("created_at")));
+
+    public ProjectSnapshotRecord recordSnapshot(
+            UUID snapshotId, UUID projectId, long version, String sha256, String objectKey, long sizeBytes) {
+        Instant now = Instant.now();
+        jdbc.update(
+                "INSERT INTO project_snapshot (id, project_id, version, source_sha256, source_object_key, size_bytes, created_at) "
+                        + "VALUES (?,?,?,?,?,?,?)",
+                snapshotId, projectId, version, sha256, objectKey, sizeBytes, Timestamp.from(now));
+        return new ProjectSnapshotRecord(snapshotId, projectId, version, sha256, objectKey, sizeBytes, now);
+    }
+
+    public List<ProjectSnapshotRecord> listSnapshots(UUID projectId) {
+        return jdbc.query(
+                "SELECT * FROM project_snapshot WHERE project_id = ? ORDER BY version DESC",
+                SNAPSHOT_MAPPER, projectId);
+    }
+
+    public Optional<ProjectSnapshotRecord> findSnapshot(UUID projectId, long version) {
+        return jdbc.query(
+                "SELECT * FROM project_snapshot WHERE project_id = ? AND version = ?",
+                SNAPSHOT_MAPPER, projectId, version).stream().findFirst();
     }
 
     private static Instant toInstant(Timestamp ts) {

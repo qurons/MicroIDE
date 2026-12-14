@@ -34,6 +34,9 @@ public class ProjectController {
     record CreateProjectRequest(String name, String boardFqbn) {
     }
 
+    record RestoreVersionRequest(String name) {
+    }
+
     private final ProjectService service;
 
     ProjectController(ProjectService service) {
@@ -76,6 +79,22 @@ public class ProjectController {
     ResponseEntity<byte[]> downloadSource(@PathVariable UUID id, HttpServletRequest httpRequest) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(service.downloadSource(principal(httpRequest), id));
+    }
+
+    @GetMapping("/{id}/versions")
+    List<ProjectSnapshotRecord> listVersions(@PathVariable UUID id, HttpServletRequest httpRequest) {
+        return service.listVersions(principal(httpRequest), id);
+    }
+
+    @PostMapping("/{id}/versions/{version}/restore")
+    ResponseEntity<Project> restoreVersionAsCopy(
+            @PathVariable UUID id,
+            @PathVariable long version,
+            @RequestBody(required = false) RestoreVersionRequest request,
+            HttpServletRequest httpRequest) {
+        String name = request == null ? null : request.name();
+        Project copy = service.restoreVersionAsCopy(principal(httpRequest), id, version, name);
+        return ResponseEntity.status(HttpStatus.CREATED).body(copy);
     }
 
     private AuthPrincipal principal(HttpServletRequest request) {
