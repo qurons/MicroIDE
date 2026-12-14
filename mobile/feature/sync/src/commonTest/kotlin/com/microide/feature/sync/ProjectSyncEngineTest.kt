@@ -8,26 +8,6 @@ import kotlin.test.assertTrue
 
 class ProjectSyncEngineTest {
 
-    private class FakeProjectApi(var offline: Boolean = false) : ProjectApi {
-        val remote = mutableMapOf<String, ProjectSnapshot>()
-        private var version = 100L
-        override suspend fun list(): List<ProjectSnapshot> {
-            if (offline) throw SyncUnavailableException("no network")
-            return remote.values.toList()
-        }
-
-        override suspend fun push(snapshot: ProjectSnapshot): ProjectSnapshot {
-            val stored = snapshot.copy(version = ++version)
-            remote[stored.id] = stored
-            return stored
-        }
-
-        fun seed(snapshot: ProjectSnapshot) {
-            remote[snapshot.id] = snapshot
-            if (snapshot.version > version) version = snapshot.version
-        }
-    }
-
     private fun snap(id: String, content: String, version: Long = 0) =
         ProjectSnapshot(id, "P-$id", "arduino:avr:uno", content, version)
 

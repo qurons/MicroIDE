@@ -25,3 +25,9 @@ Har proyekt uchun `LocalEntry.baseVersion` (oxirgi kelishilgan) ↔ remote `vers
 - Real HTTP transport (Ktor) MI-140'ga; hozircha `ProjectApi` port + fake/test.
 - `LocalProjectStore` production impl = SQLDelight (`core/db`, MI-014/021).
 - UI (project ro'yxati + conflict dialog) MI-022 bilan.
+
+## MI-021 — SQLDelight local store
+
+`SqlDelightLocalProjectStore` (`core/db` `local_project` jadvali, `db.local_projectQueries`) MI-141
+`LocalProjectStore` portini haqiqiy saqlash bilan ta'minlaydi: CRUD + reopen'da saqlanish + `replaceAll`
+(bitta `db.transaction {}` = atomic). Testlar real JVM SQLite (`JdbcSqliteDriver`) ustida yuguradi.

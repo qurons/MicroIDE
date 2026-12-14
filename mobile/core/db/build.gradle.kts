@@ -17,7 +17,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.common)
-            implementation(libs.sqldelight.runtime)
+            api(libs.sqldelight.runtime) // expose MicroIdeDatabase + SqlDriver to dependents (e.g. feature/sync)
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)

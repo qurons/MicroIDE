@@ -1,0 +1,34 @@
+-- MI-021: local project persistence backing the MI-141 sync engine's LocalProjectStore.
+-- dirty/base_version drive conflict detection; content is the local working copy.
+
+CREATE TABLE local_project (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    board_fqbn TEXT NOT NULL,
+    content TEXT NOT NULL,
+    dirty INTEGER NOT NULL,
+    base_version INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+upsert:
+INSERT OR REPLACE INTO local_project(id, name, board_fqbn, content, dirty, base_version, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectById:
+SELECT * FROM local_project WHERE id = ?;
+
+selectKeys:
+SELECT id FROM local_project;
+
+selectAll:
+SELECT * FROM local_project;
+
+deleteById:
+DELETE FROM local_project WHERE id = ?;
+
+deleteAll:
+DELETE FROM local_project;
+
+count:
+SELECT COUNT(*) FROM local_project;
