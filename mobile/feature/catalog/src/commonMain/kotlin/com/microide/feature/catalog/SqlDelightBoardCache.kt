@@ -21,7 +21,7 @@ class SqlDelightBoardCache(private val db: MicroIdeDatabase) : BoardCache {
             queries.deleteAll()
             boards.forEach { board ->
                 val options = board.options.map {
-                    BoardOptionDto(it.id, it.label, it.values.map { v -> OptionValueDto(v, v) }, it.defaultValue)
+                    BoardOptionDto(it.id, it.label, it.values.map { v -> OptionValueDto(v, v) }, it.defaultValue, it.required)
                 }
                 queries.upsert(
                     board.fqbn,
@@ -48,6 +48,6 @@ class SqlDelightBoardCache(private val db: MicroIdeDatabase) : BoardCache {
         packageVersion = package_version,
         uploadProtocol = upload_protocol,
         options = json.decodeFromString(optionsCodec, options_json)
-            .map { BoardOption(it.id, it.label, it.values.map(OptionValueDto::value), it.defaultValue) },
+            .map { BoardOption(it.id, it.label, it.values.map(OptionValueDto::value), it.defaultValue, it.required) },
     )
 }

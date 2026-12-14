@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ fun BoardBrowserScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Board?>(null) }
     var packages by remember { mutableStateOf<List<PackageVersion>>(emptyList()) }
+    var config by remember { mutableStateOf<BoardConfig?>(null) }
 
     LaunchedEffect(query) {
         delay(200) // debounce search
@@ -83,6 +85,7 @@ fun BoardBrowserScreen(
                     items(outcome?.boards ?: emptyList(), key = { it.fqbn }) { board ->
                         Card(onClick = {
                             selected = board
+                            config = BoardConfig.fromBoard(board)
                             packages = emptyList()
                         }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
@@ -102,10 +105,28 @@ fun BoardBrowserScreen(
                     Text(board.fqbn, style = MaterialTheme.typography.bodyMedium)
                     Text("Package: ${board.packageId} ${board.packageVersion}")
                     Text("Upload: ${board.uploadProtocol}")
+                    val currentConfig = config ?: BoardConfig.fromBoard(board)
+                    val result = currentConfig.validate(board)
                     if (board.options.isNotEmpty()) {
-                        Text("Options", style = MaterialTheme.typography.titleSmall)
+                        Text("Configure options", style = MaterialTheme.typography.titleSmall)
                         board.options.forEach { opt ->
-                            Text("${opt.label}: ${opt.values.joinToString()} (default ${opt.defaultValue})")
+                            val chosen = currentConfig.valueOf(opt.id)
+                            Text(buildString {
+                                append(opt.label)
+                                if (opt.required) append(" *")
+                            }, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                opt.values.forEach { value ->
+                                    if (value == chosen) {
+                                        Button(onClick = { config = currentConfig.select(board, opt.id, value) }) { Text(value) }
+                                    } else {
+                                        OutlinedButton(onClick = { config = currentConfig.select(board, opt.id, value) }) { Text(value) }
+                                    }
+                                }
+                            }
+                        }
+                        if (result is BoardConfigResult.Invalid) {
+                            result.errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                     if (packages.isNotEmpty()) {
@@ -113,8 +134,12 @@ fun BoardBrowserScreen(
                         packages.forEach { Text("${it.id} ${it.version}") }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        Button(onClick = { onBoardSelected(board.fqbn) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Select board")
+                        Button(
+                            onClick = { onBoardSelected(board.fqbn) },
+                            enabled = result is BoardConfigResult.Valid,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (result is BoardConfigResult.Valid) "Select board" else "Fix options to continue")
                         }
                     }
                 }

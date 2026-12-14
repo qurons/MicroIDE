@@ -18,7 +18,8 @@ data class BoardOptionDto(
     val id: String,
     val label: String,
     val values: List<OptionValueDto> = emptyList(),
-    val defaultValue: String = "",
+    val defaultValue: String? = null,
+    val required: Boolean = false,
 )
 
 @Serializable
@@ -48,7 +49,7 @@ fun BoardDto.toDomain(): Board = Board(
     packageId = packageId,
     packageVersion = packageVersion,
     uploadProtocol = uploadProtocol,
-    options = options.map { BoardOption(it.id, it.label, it.values.map(OptionValueDto::value), it.defaultValue) },
+    options = options.map { BoardOption(it.id, it.label, it.values.map(OptionValueDto::value), it.defaultValue, it.required) },
 )
 
 fun PackageDto.toDomain(): PackageVersion = PackageVersion(id, name, version, maintainer)

@@ -51,7 +51,8 @@ class DemoBoardApi(
                 uploadProtocol = "ESPTOOL",
                 options = listOf(
                     BoardOption("FlashMode", "Flash Mode", listOf("dio", "dout", "qio", "qout"), "dio"),
-                    BoardOption("FlashSize", "Flash Size", listOf("2MB", "4MB", "8MB", "16MB"), "8MB"),
+                    BoardOption("FlashSize", "Flash Size", listOf("2MB", "4MB", "8MB", "16MB"), "8MB", required = true),
+                    BoardOption("PSRAM", "PSRAM", listOf("disabled", "enabled"), null, required = true),
                 ),
             ),
         )

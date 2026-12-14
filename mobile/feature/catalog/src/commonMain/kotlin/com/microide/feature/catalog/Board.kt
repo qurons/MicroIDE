@@ -13,12 +13,17 @@ data class Board(
     val options: List<BoardOption> = emptyList(),
 )
 
-/** A configurable board option (e.g. flash mode) with its selectable values. */
+/**
+ * A configurable board option (e.g. flash mode) with its selectable values (MI-042 / MI-042 option editor).
+ * Mirrors the backend `BoardOption`: [required] options must be given an explicit value, and [defaultValue]
+ * (nullable — some required options have none) seeds the initial selection.
+ */
 data class BoardOption(
     val id: String,
     val label: String,
     val values: List<String>,
-    val defaultValue: String,
+    val defaultValue: String? = null,
+    val required: Boolean = false,
 )
 
 /** One published version of a platform package (core). */

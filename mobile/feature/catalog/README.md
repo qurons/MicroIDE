@@ -15,7 +15,8 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 | `BoardRepository` (network + cached fallback) | BoardRepository.kt | ha (6 test) |
 | `DemoBoardApi` (backend seed bilan) | DemoBoardApi.kt | dolayin |
 | `BoardSelection` (`ProjectDraft` + validatsiya) | BoardSelection.kt | ha (3 test) |
-| `BoardBrowserScreen` (search/list/detail/select) | BoardBrowserScreen.kt | qisman (UI) |
+| `BoardConfig` (option editor selection + validation) | BoardConfig.kt | ha (6 test) |
+| `BoardBrowserScreen` (search/list/detail/**options editor**/select) | BoardBrowserScreen.kt | qisman (UI) |
 
 ## Offline fallback
 
