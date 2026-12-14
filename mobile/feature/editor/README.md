@@ -41,3 +41,10 @@ Sof, testlanadigan tahrirlovchi funksiyalari: `LineIndex` (line numbers / offset
 `AutoIndent` (leading + `{`→indent), `FindReplace` (findAll/replaceFirst/replaceAll), `BracketMatcher`
 (depth-count matching), `Tabs` (tab-stop expansion). Undo/redo MI-030 `EditHistory`da. Bular
 `CodeEditorController`ga UI darajasida ulanadi (gutter/keypress); keyboard/IME va device tasdig'i MI-155.
+
+## MI-033 — editor advanced (`.../advanced`)
+
+Provider abstraction + sof impl: `CompletionProvider` (Keyword/Symbol/Composite), `DiagnosticsProvider` +
+`IncrementalAnalyzer` (CppLexer asosida unbalanced-brace diagnostics, per-line token cache → incremental==full),
+`CodeFolding.foldRegions` (brace), `SnippetLibrary`/`Snippet.expand` (`${N:default}`), `SymbolIndex`
+(function/variable navigatsiyasi). UI (popup/gutter) va real Sora hook + LSP provider + device MI-155.
