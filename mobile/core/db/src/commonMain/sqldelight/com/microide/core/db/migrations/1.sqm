@@ -1,0 +1,2 @@
+-- Migration from schema version 1 to 2: add the board FQBN column to project.
+ALTER TABLE project ADD COLUMN boardFqbn TEXT;

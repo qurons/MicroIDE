@@ -17,6 +17,7 @@ Oxirgi yangilanish: 2026-12-14. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 | MI-121 | USB serial transport adapter | PARTIAL | `feature/usb/serial`: `SerialTransport` contract, `SerialSettings`/`LineEnding`/`SerialFrameDecoder`/`ByteFormatter`/`SerialDriverPlanner` (sof, testlangan), `EchoLoopbackTransport` (two-way + clean close), Android **framework-only `CdcAcmSerialTransport`** (ESP32-S3 native + Uno R3, tashqi libsiz). Baholash + moslik matritsasi: [notes/MI-121-serial.md](notes/MI-121-serial.md). **Qolgan:** vendor chip drayverlari (CH340/CP210x/FTDI/PL2303 — JitPack ADR yoki qo'lda) va real-hardware bulk/control tasdig'i (MI-155) |
 | MI-122 | Serial Monitor UI | PARTIAL | `feature/usb/monitor`: `SerialMonitor` + `SerialLogBuffer` (bounded ring, drop-accounting/backpressure, pause, timestamp, ASCII/HEX, export), `SerialMonitorScreen` (live RX/TX, baud chips, pause/resume/clear/export, TX input + line-ending), routing + Workspace kartasi. PoC `EchoLoopbackTransport` bilan ishlaydi (qurilmada ishlash uchun). Testlangan: buffer + monitor integration (two-way echo, pause-drop, clear, disconnect status). **Qolgan:** real `CdcAcmSerialTransport`ga ulanish + qurilmada uzluksiz log UI sinovi (MI-155) |
 | MI-012 | DI va navigation tanlovi | DONE | `shared/app/di`: manual `AppGraph` + `LocalAppGraph` (CompositionLocal); `shared/app/navigation`: typed `Route` + `Navigator` back-stack; `App()` startup graph + `NavHost`; `SerialMonitorScreen` endi monitor'ni DI orqali oladi; `MainActivity` Application loggeri bilan graph quradi. Qaror: Koin/Voyager emas — dependency-free, testlanadigan ([ADR-0009](adr/0009-di-and-navigation.md), Accepted). Testlangan: `NavigatorTest` (push/pop/replace/popToRoot/no-op), `AppGraphTest` (singleton/logger). Koin/Voyager upgrade triggerlari ADR'da |
+| MI-014 | Local database va preferences PoC | DONE | `core/db`: **SQLDelight 2.4.1** (Maven Central, KMP, KSP'siz). `project.sq` sxema + `migrations/1.sqm` (v1→v2 boardFqbn), `ProjectRepository` CRUD, `Preferences`/`InMemoryPreferences` abstraksiyasi. Platform driverlar: android-driver / native-driver(ios) / sqlite-driver(test). Qaror + Room KMP taqqoslash: [ADR-0010](adr/0010-mobile-local-database.md), Accepted. Testlangan (macOS, real JVM SQLite): CRUD 4 + migration 1 + preferences 2. **MI-021:** `expect/actual createDatabase()`, domain mapping, file-backed preferences |
 
 ## Oxirgi tekshiruv natijalari (2026-12-13, Windows 11)
 
@@ -32,14 +33,13 @@ iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 
 | Buyruq | Natija |
 |---|---|
-| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **100/100 test** (core 21, shared 11, editor 22, usb 46), debug APK |
+| `mobile: ./gradlew :core:common:testAndroidHostTest :core:db:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **105/105 test** (core/common 21, core/db 5, shared 11, editor 22, usb 46), debug APK |
 
-MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. MI-122 monitor qatlami (SerialLogBuffer backpressure/pause/export/timestamp, SerialMonitor two-way echo + pause-drop + clear + disconnect status) unit-testlangan. MI-012 DI/navigation (`NavigatorTest` stack holatlari, `AppGraphTest` singleton/logger) unit-testlangan. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
+MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. MI-122 monitor qatlami (SerialLogBuffer backpressure/pause/export/timestamp, SerialMonitor two-way echo + pause-drop + clear + disconnect status) unit-testlangan. MI-012 DI/navigation (`NavigatorTest`, `AppGraphTest`) unit-testlangan. MI-014 SQLDelight `core/db` CRUD + migration + preferences real JVM SQLite host-test'da o'tdi. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
 
 ## Keyingi qadamlar (TASK_BACKLOG §15 tartibida)
 
 1. **MI-031** — editor integration (Sora, MI-022 ga ham bog'liq): avval real qurilmada benchmark + IME tekshiruvi.
-2. **MI-014** — Room KMP vs SQLDelight PoC (mobil DB tanlovi, ADR).
+2. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker): MI-014 endi lokal DB tanlovini ochdi.
 3. **MI-101** — PostgreSQL + Flyway + Testcontainers.
-4. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker).
-5. **MI-123** — Firmware uploader abstraction (MI-121 transporti ustiga; MI-118 build natijasi bilan bog'lanadi).
+4. **MI-123** — Firmware uploader abstraction (MI-121 transporti ustiga; MI-118 build natijasi bilan bog'lanadi).

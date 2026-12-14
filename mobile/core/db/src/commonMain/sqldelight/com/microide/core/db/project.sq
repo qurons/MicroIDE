@@ -1,0 +1,31 @@
+-- MI-020 preview: project metadata table (MI-014 PoC).
+-- This is the CURRENT schema (version 2 — base v1 had no boardFqbn; see migrations/1.sqm).
+
+CREATE TABLE project (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    boardFqbn TEXT,
+    createdAt INTEGER NOT NULL
+);
+
+all:
+SELECT * FROM project ORDER BY createdAt DESC;
+
+byId:
+SELECT * FROM project WHERE id = ?;
+
+insert:
+INSERT INTO project(name, boardFqbn, createdAt)
+VALUES (?, ?, ?);
+
+lastInsertId:
+SELECT last_insert_rowid();
+
+updateName:
+UPDATE project SET name = ? WHERE id = ?;
+
+deleteById:
+DELETE FROM project WHERE id = ?;
+
+count:
+SELECT COUNT(*) FROM project;

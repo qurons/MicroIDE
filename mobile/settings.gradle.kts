@@ -20,5 +20,6 @@ dependencyResolutionManagement {
 include(":androidApp")
 include(":shared")
 include(":core:common")
+include(":core:db")
 include(":feature:editor")
 include(":feature:usb")
