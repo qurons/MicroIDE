@@ -12,6 +12,7 @@ import com.microide.app.di.LocalAppGraph
 import com.microide.app.home.HomeScreen
 import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
+import com.microide.app.projects.ProjectsScreen
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.ui.BuildScreen
 import com.microide.feature.catalog.BoardBrowserScreen
@@ -43,6 +44,12 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
     when (stack.last()) {
         Route.Home -> HomeScreen(
             onFeatureClick = { id -> routeForId(id)?.let(navigator::navigate) },
+        )
+        Route.Projects -> ProjectsScreen(
+            repository = graph.projectRepository,
+            fileStore = graph.fileStore,
+            onOpenProject = { navigator.navigate(Route.Files) },
+            onBack = { navigator.back() },
         )
         Route.EditorLab -> EditorLabScreen(onBack = { navigator.back() }, darkTheme = dark)
         Route.UsbLab -> UsbLabScreen(onBack = { navigator.back() })
@@ -79,6 +86,7 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
 }
 
 private fun routeForId(id: String): Route? = when (id) {
+    "projects" -> Route.Projects
     "editor" -> Route.EditorLab
     "devices" -> Route.UsbLab
     "serial" -> Route.SerialMonitor

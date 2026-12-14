@@ -34,6 +34,8 @@ import com.microide.feature.catalog.library.LibraryRepository
 import com.microide.feature.catalog.library.ProjectLibraryManager
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
+import com.microide.feature.project.InMemoryProjectRepository
+import com.microide.feature.project.ProjectRepository
 import com.microide.feature.sync.InMemoryLocalProjectStore
 import com.microide.feature.sync.KtorProjectApi
 import com.microide.feature.sync.LocalProjectStore
@@ -109,6 +111,9 @@ class AppGraph(
 
     /** Project file store (MI-022). In-memory for the PoC; real app-private/SAF storage lands with MI-021. */
     val fileStore: ProjectFileStore by lazy { InMemoryProjectFileStore() }
+
+    /** Project repository (MI-020, SPEC-PROJ-001 APPROVED): recent projects, manifest validation, templates. */
+    val projectRepository: ProjectRepository by lazy { InMemoryProjectRepository() }
 
     /**
      * Local project sync store (MI-021 / MI-141). Persists to SQLDelight (`local_project`) when [database]

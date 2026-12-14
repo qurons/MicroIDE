@@ -1,7 +1,7 @@
 # SPEC-PROJ-001 — Local Project Management
 
-**Version:** 0.1 | **Status:** DRAFT — review talab qilinadi | **Priority:** P0  
-**Tasks:** MI-020–MI-023 | **TAD:** Sections 4–6
+**Version:** 1.0 | **Status:** APPROVED | **Priority:** P0  
+**Tasks:** MI-020–MI-024 | **TAD:** Sections 4–6
 
 ## Problem and goals
 Foydalanuvchi project yaratishi, lokal saqlashi, qayta ochishi va source fayllarini boshqarishi kerak. Saqlash xatosi kodni yo‘qotmasligi kerak.
@@ -88,10 +88,13 @@ Project: `CLOSED → OPENING → OPEN`; invalid manifest: `OPENING → OPEN_FAIL
 ## Test plan
 Unit: validators/state transitions. Integration: DB persistence and atomic file save failure. UI: CRUD and dirty-close. Security: traversal and malformed manifest. Regression: app restart and permission changes.
 
-## Open questions
-- PROJ-OQ-001: MVP storage app-private only or SAF folder selection too? **Blocking**
-- PROJ-OQ-002: Is import/export in MVP? No; currently P1.
-- PROJ-OQ-003: Maximum file size/count? **Blocking before release**
+## Open questions (Resolved for v1.0)
+- PROJ-OQ-001: **Resolved (2026-12-14)** — MVP uses app-private storage (`core/db` + app-private workspace); user-facing external export/import uses ZIP archives (MI-023). Full SAF folder workspace is deferred post-MVP.
+- PROJ-OQ-002: **Resolved** — ZIP import/export implemented in MI-023 (P1).
+- PROJ-OQ-003: **Resolved (2026-12-14)** — Archive/project limits aligned with MI-150 `ZipLimits`: max 500 files, max 2 MiB per file, max 20 MiB total archive, max path depth 12.
 
 ## Traceability
-PROJ-FR-001/002 → MI-020/021; PROJ-FR-003/004 → MI-021; PROJ-FR-005/008 → MI-022; PROJ-FR-006/009 → MI-021; PROJ-FR-007/012 → MI-031/022; PROJ-FR-011 → MI-020.
+PROJ-FR-001/002 → MI-020/021; PROJ-FR-003/004 → MI-021; PROJ-FR-005/008 → MI-022; PROJ-FR-006/009 → MI-021; PROJ-FR-007/012 → MI-031/022; PROJ-FR-010 → MI-020/021; PROJ-FR-011 → MI-020/023.
+
+## Change history
+- **1.0 (2026-12-14):** Resolved PROJ-OQ-001 and PROJ-OQ-003; status promoted `DRAFT → APPROVED`.
