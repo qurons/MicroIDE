@@ -54,4 +54,6 @@ cancel modeli) + `UploaderRegistry` (board/protocol matching; unsupported aniq k
 (ESP SLIP framing). `ReferenceUploader` — protocol-neutral chunk-streaming reference; `EspSerialUploader` —
 haqiqiy Espressif bootloader state machine (`sync→flash_begin→flash_write*→flash_end`, XOR checksum, status
 check). UI faqat contract'ga bog'liq — konkret flashing kutubxonasiga emas. Testlar `FakeEspDevice`
-(bootloader emulyatori) ustida yuritiladi; real ESP32-S3 board tasdig'i MI-155'ga qoldirilgan.
+(bootloader emulyatori) ustida yuritiladi; real ESP32-S3 board tasdig'i MI-155'ga qoldirilgan. MI-125:
+`Stk500Uploader` — Arduino Uno (ATmega16U2) STK500 v1 state machine (`get_sync→load_address→load_page→
+page_erase→page_write→leave_boot`, CRC16 page checksum) + `FakeArduinoBootloader` emulyatori.
