@@ -12,9 +12,9 @@ data class BuildLogDto(val seq: Long, val level: String, val message: String)
 class BuildApiUnavailableException(message: String) : RuntimeException(message)
 
 /**
- * Client contract for the backend Build API (MI-114). The workflow depends only on this, so the transport
- * (real Ktor HTTP client, or the in-memory demo used in this PoC / tests) is swappable. The HTTP implementation
- * is the deferred piece (docs/notes/MI-118-build-workflow.md).
+ * Client contract for the backend Build API (MI-114 / MI-115). The workflow depends only on this, so the
+ * transport ([KtorBuildApi] against the live backend, or [InMemoryBuildApi] for offline demos/tests) is
+ * swappable.
  */
 interface BuildApi {
     suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?): BuildDto
@@ -22,4 +22,11 @@ interface BuildApi {
     suspend fun logs(buildId: String): List<BuildLogDto>
     suspend fun cancel(buildId: String)
     suspend fun downloadArtifact(buildId: String): ByteArray
+
+    /**
+     * Fetches build logs strictly newer than [lastEventId] (MI-115 resume/de-duplication). Implementations
+     * backed by the SSE endpoint override this to send `Last-Event-ID`; the default filters [logs].
+     */
+    suspend fun logsSince(buildId: String, lastEventId: Long?): List<BuildLogDto> =
+        logs(buildId).filter { lastEventId == null || it.seq > lastEventId }
 }

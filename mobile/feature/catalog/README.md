@@ -14,9 +14,9 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 | `SqlDelightBoardCache` (core/db `board` jadvali) | SqlDelightBoardCache.kt | ha (4 test, + integration) |
 | `BoardRepository` (network + cached fallback) | BoardRepository.kt | ha (6 test) |
 | `DemoBoardApi` (backend seed bilan) | DemoBoardApi.kt | dolayin |
-| `BoardSelection` (`ProjectDraft` + validatsiya) | BoardSelection.kt | ha (3 test) |
+| `BoardSelection` (`ProjectDraft` + `BoardConfig` validatsiya) | BoardSelection.kt | ha (5 test) |
 | `BoardConfig` (option editor selection + validation) | BoardConfig.kt | ha (6 test) |
-| `BoardBrowserScreen` (search/list/detail/**options editor**/select) | BoardBrowserScreen.kt | qisman (UI) |
+| `BoardBrowserScreen` (search/list/detail/options editor/`onBoardSelected(BoardConfig)`) | BoardBrowserScreen.kt | qisman (UI) |
 
 ## Offline fallback
 
@@ -26,11 +26,8 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 
 ## Cheklovlar / keyingi qadamlar
 
-- AppGraph production wiring (MI-042fw): `shared/AppGraph` endi `database` (platform `DriverFactory` →
-  `SqlDelightBoardCache`) va `boardApiBaseUrl` (→ `KtorBoardApi`) oladi; Android `MainActivity` real driver
-  injektlaydi. Hozirgi default demo `DemoBoardApi` (baseUrl berilmasa) — production uchun `boardApiBaseUrl`
-  kalibrlash qoldi.
-- UI'da board option muharriri va to'liq project-draft integratsiyasi (MI-020 domain kutilmoqda).
+- `AppGraph` production wiring (MI-042fw / MI-042oe): `shared/AppGraph` endi `database` (platform
+  `DriverFactory` → `SqlDelightBoardCache`), `boardApiBaseUrl` (→ `KtorBoardApi`, Android `BuildConfig.BACKEND_BASE_URL` / iOS `localhost:8080/api/v1`) va `activeProjectDraft` (`selectBoard(BoardConfig)` / `applyBoardConfig`) ni biriktiradi. To'liq project domain integratsiyasi `SPEC-PROJ-001` tasdiqlangach (MI-020) ulanadi.
 - iOS: `KtorBoardApi`/`SqlDelightBoardCache` common + `catalog` iOS **main** compile clean. iOS **test**
   source seti `JdbcSqliteDriver` (JVM-only) tufayli compile bo'lmaydi — bu `feature/sync` bilan bir xil
   repo-wide holat; tekshiruv gate'i android host testlari + `assembleDebug`. `shared` iOS buildi esa

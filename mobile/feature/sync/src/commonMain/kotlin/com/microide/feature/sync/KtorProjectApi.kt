@@ -9,6 +9,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -20,13 +21,13 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Real [ProjectApi] over the MI-140 backend REST API (`/api/v1/projects`) using Ktor + kotlinx.serialization
- * (MI-104-full). Bearer-token authenticated. Transport / HTTP errors map to [SyncUnavailableException] so the
- * sync engine degrades to Offline.
+ * (MI-104-full / MI-141). Bearer-token authenticated. Transport / HTTP errors map to
+ * [SyncUnavailableException] so the sync engine degrades to Offline.
  *
- * PoC mapping caveats (flagged for the full MI-141 transport ticket): the server assigns UUID ids, so [push]
- * returns the server id; and the backend exposes no monotonic version column, so [ProjectSnapshot.version] is
- * derived from `updatedAt` (a change-detection proxy). Content is stored as a separate source object, fetched
- * per project in [list].
+ * Uses the backend's monotonic `version` column directly (Flyway V3) and supports both create
+ * (`POST /projects` when `remoteId == null`) and in-place update (`PUT /projects/{remoteId}` when
+ * `remoteId != null`), followed by `POST /projects/{id}/source` whose returned [ProjectDto] supplies the
+ * final post-upload version.
  */
 class KtorProjectApi(
     private val client: HttpClient,
@@ -43,18 +44,26 @@ class KtorProjectApi(
         }
     }
 
-    override suspend fun push(snapshot: ProjectSnapshot): ProjectSnapshot = guard {
-        val created = client.post("$baseUrl/projects") {
-            authorize()
-            contentType(ContentType.Application.Json)
-            setBody(ProjectBody(snapshot.name, snapshot.boardFqbn))
-        }.body<ProjectDto>()
-        client.post("$baseUrl/projects/${created.id}/source") {
+    override suspend fun push(snapshot: ProjectSnapshot, remoteId: String?): ProjectSnapshot = guard {
+        val metadata = if (remoteId == null) {
+            client.post("$baseUrl/projects") {
+                authorize()
+                contentType(ContentType.Application.Json)
+                setBody(ProjectBody(snapshot.name, snapshot.boardFqbn))
+            }.body<ProjectDto>()
+        } else {
+            client.put("$baseUrl/projects/$remoteId") {
+                authorize()
+                contentType(ContentType.Application.Json)
+                setBody(ProjectBody(snapshot.name, snapshot.boardFqbn))
+            }.body<ProjectDto>()
+        }
+        val afterSource = client.post("$baseUrl/projects/${metadata.id}/source") {
             authorize()
             contentType(ContentType.Application.OctetStream)
             setBody(snapshot.content.encodeToByteArray())
-        }
-        created.toSnapshot(snapshot.content)
+        }.body<ProjectDto>()
+        afterSource.toSnapshot(snapshot.content)
     }
 
     private fun HttpRequestBuilder.authorize() = header(HttpHeaders.Authorization, "Bearer $token")
@@ -88,12 +97,13 @@ class KtorProjectApi(
 private data class ProjectDto(
     val id: String,
     val name: String,
-    val boardFqbn: String = "",
-    val updatedAt: String = "",
+    val boardFqbn: String? = null,
+    val version: Long = 0L,
+    val updatedAt: String? = null,
 )
 
 @Serializable
 private data class ProjectBody(val name: String, val boardFqbn: String)
 
 private fun ProjectDto.toSnapshot(content: String): ProjectSnapshot =
-    ProjectSnapshot(id, name, boardFqbn, content, updatedAt.hashCode().toLong())
+    ProjectSnapshot(id, name, boardFqbn.orEmpty(), content, version)

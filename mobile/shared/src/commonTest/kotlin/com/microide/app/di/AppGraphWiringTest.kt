@@ -4,12 +4,17 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.microide.core.common.logging.NoOpLogger
 import com.microide.core.common.result.AppResult
 import com.microide.core.db.MicroIdeDatabase
+import com.microide.feature.build.workflow.BuildWorkflowState
 import com.microide.feature.catalog.BoardApi
+import com.microide.feature.catalog.BoardConfig
 import com.microide.feature.catalog.CatalogOutcome
 import com.microide.feature.catalog.CatalogSource
 import com.microide.feature.catalog.CatalogUnavailableException
 import com.microide.feature.catalog.DemoBoardApi
 import com.microide.feature.catalog.InMemoryBoardCache
+import com.microide.feature.catalog.ProjectDraft
+import com.microide.feature.sync.ProjectSnapshot
+import com.microide.feature.sync.SyncState
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,5 +73,54 @@ class AppGraphWiringTest {
             boardCacheOverride = InMemoryBoardCache(),
         )
         assertIs<AppResult.Failure>(graph.boardRepository.load())
+    }
+
+    @Test
+    fun selectBoardAttachesValidatedBoardConfigToActiveProjectDraft() = runTest {
+        val graph = AppGraph(logger = NoOpLogger, boardApiOverride = DemoBoardApi(), boardCacheOverride = InMemoryBoardCache())
+        val esp32 = DemoBoardApi.defaultBoards().first { it.fqbn == "esp32:esp32:esp32s3" }
+        val config = BoardConfig.fromBoard(esp32)
+            .select(esp32, "FlashSize", "16MB")
+            .select(esp32, "PSRAM", "enabled")
+
+        val result = graph.selectBoard(config)
+        assertIs<AppResult.Success<ProjectDraft>>(result)
+        assertEquals("esp32:esp32:esp32s3", graph.activeProjectDraft.value.boardFqbn)
+        assertEquals("16MB", graph.activeProjectDraft.value.boardOptions["FlashSize"])
+        assertEquals("enabled", graph.activeProjectDraft.value.boardOptions["PSRAM"])
+        assertEquals(config, graph.activeProjectDraft.value.boardConfig)
+
+        // Invalid option leaves the existing valid draft intact.
+        val bad = graph.selectBoard(BoardConfig(esp32.fqbn, mapOf("FlashSize" to "999MB", "PSRAM" to "enabled")))
+        assertIs<AppResult.Failure>(bad)
+        assertEquals("16MB", graph.activeProjectDraft.value.boardOptions["FlashSize"])
+    }
+
+    @Test
+    fun projectSyncEnginePersistsToSqlDelightAndDegradesOfflineWithoutBaseUrl() = runTest {
+        val driver = JdbcSqliteDriver("jdbc:sqlite:")
+        val db = MicroIdeDatabase(driver)
+        MicroIdeDatabase.Schema.create(driver)
+
+        val graph = AppGraph(logger = NoOpLogger, database = db)
+        val engine = graph.projectSyncEngine(bearerToken = "tok")
+        engine.editLocally(ProjectSnapshot("local-1", "Blink", "arduino:avr:uno", "void setup(){}", 0L))
+        assertEquals(1L, db.local_projectQueries.count().executeAsOne())
+        assertIs<SyncState.Offline>(engine.sync())
+
+        driver.close()
+    }
+
+    @Test
+    fun authenticatedBuildWorkflowDegradesOfflineWithoutBaseUrlAndUsesKtorWhenConfigured() = runTest {
+        val noUrlGraph = AppGraph(logger = NoOpLogger)
+        val offlineFlow = noUrlGraph.buildWorkflow(bearerToken = "tok")
+        offlineFlow.start("esp32:esp32:esp32s3", "src/main.ino", "k1")
+        assertIs<BuildWorkflowState.Offline>(offlineFlow.state.value)
+
+        val unreachableGraph = AppGraph(logger = NoOpLogger, boardApiBaseUrl = "http://127.0.0.1:1/api/v1")
+        val ktorFlow = unreachableGraph.buildWorkflow(bearerToken = "tok")
+        ktorFlow.start("esp32:esp32:esp32s3", "src/main.ino", "k2")
+        assertIs<BuildWorkflowState.Offline>(ktorFlow.state.value)
     }
 }

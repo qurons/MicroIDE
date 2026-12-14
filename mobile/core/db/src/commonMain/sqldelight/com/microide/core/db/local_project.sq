@@ -1,8 +1,10 @@
--- MI-021: local project persistence backing the MI-141 sync engine's LocalProjectStore.
+-- MI-021 / MI-141: local project persistence backing the MI-141 sync engine's LocalProjectStore.
+-- remote_id bridges local client IDs to server-assigned UUIDs (null until first push);
 -- dirty/base_version drive conflict detection; content is the local working copy.
 
 CREATE TABLE local_project (
     id TEXT PRIMARY KEY NOT NULL,
+    remote_id TEXT,
     name TEXT NOT NULL,
     board_fqbn TEXT NOT NULL,
     content TEXT NOT NULL,
@@ -12,8 +14,8 @@ CREATE TABLE local_project (
 );
 
 upsert:
-INSERT OR REPLACE INTO local_project(id, name, board_fqbn, content, dirty, base_version, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO local_project(id, remote_id, name, board_fqbn, content, dirty, base_version, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 selectById:
 SELECT * FROM local_project WHERE id = ?;

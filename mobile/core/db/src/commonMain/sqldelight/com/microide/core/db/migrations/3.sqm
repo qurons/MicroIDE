@@ -1,0 +1,11 @@
+-- Migration from schema version 3 to 4: ensure local_project exists and add remote_id (MI-141).
+CREATE TABLE IF NOT EXISTS local_project (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    board_fqbn TEXT NOT NULL,
+    content TEXT NOT NULL,
+    dirty INTEGER NOT NULL,
+    base_version INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+ALTER TABLE local_project ADD COLUMN remote_id TEXT;

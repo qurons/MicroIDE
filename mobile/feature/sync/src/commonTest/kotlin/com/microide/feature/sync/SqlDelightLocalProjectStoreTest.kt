@@ -83,4 +83,22 @@ class SqlDelightLocalProjectStoreTest {
         assertFalse(reopened.get("a")!!.dirty)
         driver.close()
     }
+
+    @Test
+    fun remoteIdMappingPersistsAcrossStoreReopen() = runTest {
+        val driver = newDriver()
+        val api = FakeProjectApi(assignServerIds = true)
+        val store = SqlDelightLocalProjectStore(MicroIdeDatabase(driver))
+        val engine = ProjectSyncEngine(api, store)
+
+        engine.editLocally(ProjectSnapshot("local-1", "Blink", "arduino:avr:uno", "void setup(){}", 0L))
+        assertIs<SyncState.UpToDate>(engine.sync())
+
+        val reopened = SqlDelightLocalProjectStore(MicroIdeDatabase(driver))
+        val entry = reopened.get("local-1")!!
+        assertEquals("srv-1", entry.remoteId)
+        assertFalse(entry.dirty)
+        assertEquals(api.remote["srv-1"]?.version, entry.baseVersion)
+        driver.close()
+    }
 }

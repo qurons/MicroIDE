@@ -39,7 +39,7 @@ class KtorProjectApiTest {
         val projectApi = api { req ->
             when {
                 req.url.encodedPath.endsWith("/projects") -> respond(
-                    """[{"id":"11111111-1111-1111-1111-111111111111","name":"Blink","boardFqbn":"arduino:avr:uno","updatedAt":"2026-01-01T00:00:00Z"}]""",
+                    """[{"id":"11111111-1111-1111-1111-111111111111","name":"Blink","boardFqbn":"arduino:avr:uno","version":4,"updatedAt":"2026-01-01T00:00:00Z"}]""",
                     HttpStatusCode.OK, jsonHeaders,
                 )
                 req.url.encodedPath.endsWith("/source") -> respond(
@@ -53,25 +53,56 @@ class KtorProjectApiTest {
         assertEquals("Blink", projects[0].name)
         assertEquals("void setup(){}", projects[0].content)
         assertEquals("arduino:avr:uno", projects[0].boardFqbn)
+        assertEquals(4L, projects[0].version)
     }
 
     @Test
-    fun pushCreatesProjectThenUploadsSource() = runTest {
+    fun pushWithoutRemoteIdCreatesProjectThenUploadsSource() = runTest {
         val projectApi = api { req ->
             when {
                 req.url.encodedPath.endsWith("/projects") -> respond(
-                    """{"id":"22222222-2222-2222-2222-222222222222","name":"P","boardFqbn":"esp32:esp32:esp32s3","updatedAt":"2026-02-02T00:00:00Z"}""",
+                    """{"id":"22222222-2222-2222-2222-222222222222","name":"P","boardFqbn":"esp32:esp32:esp32s3","version":1,"updatedAt":"2026-02-02T00:00:00Z"}""",
                     HttpStatusCode.Created, jsonHeaders,
                 )
-                req.url.encodedPath.endsWith("/source") -> respond("", HttpStatusCode.OK)
+                req.url.encodedPath.endsWith("/source") -> respond(
+                    """{"id":"22222222-2222-2222-2222-222222222222","name":"P","boardFqbn":"esp32:esp32:esp32s3","version":2,"updatedAt":"2026-02-02T00:00:01Z"}""",
+                    HttpStatusCode.OK, jsonHeaders,
+                )
                 else -> respond("", HttpStatusCode.NotFound)
             }
         }
         val pushed = projectApi.push(ProjectSnapshot("local-1", "P", "esp32:esp32:esp32s3", "int main(){}", 0))
         assertEquals("22222222-2222-2222-2222-222222222222", pushed.id) // server-assigned id
         assertEquals("int main(){}", pushed.content)
+        assertEquals(2L, pushed.version) // post-source-upload monotonic version
         assertTrue(seen.any { it.first == "POST" && it.second.endsWith("/projects") })
-        assertTrue(seen.any { it.first == "POST" && it.second.endsWith("/source") })
+        assertTrue(seen.any { it.first == "POST" && it.second.endsWith("/22222222-2222-2222-2222-222222222222/source") })
+    }
+
+    @Test
+    fun pushWithRemoteIdUpdatesProjectInPlaceThenUploadsSource() = runTest {
+        val uuid = "33333333-3333-3333-3333-333333333333"
+        val projectApi = api { req ->
+            when {
+                req.url.encodedPath.endsWith("/projects/$uuid") -> respond(
+                    """{"id":"$uuid","name":"P2","boardFqbn":"arduino:avr:uno","version":3,"updatedAt":"2026-02-02T00:00:02Z"}""",
+                    HttpStatusCode.OK, jsonHeaders,
+                )
+                req.url.encodedPath.endsWith("/projects/$uuid/source") -> respond(
+                    """{"id":"$uuid","name":"P2","boardFqbn":"arduino:avr:uno","version":4,"updatedAt":"2026-02-02T00:00:03Z"}""",
+                    HttpStatusCode.OK, jsonHeaders,
+                )
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        val pushed = projectApi.push(
+            ProjectSnapshot("local-1", "P2", "arduino:avr:uno", "void loop(){}", 2),
+            remoteId = uuid,
+        )
+        assertEquals(uuid, pushed.id)
+        assertEquals(4L, pushed.version)
+        assertTrue(seen.any { it.first == "PUT" && it.second.endsWith("/projects/$uuid") })
+        assertTrue(seen.any { it.first == "POST" && it.second.endsWith("/projects/$uuid/source") })
     }
 
     @Test
@@ -96,5 +127,24 @@ class KtorProjectApiTest {
         )
         projectApi.list()
         assertEquals("Bearer tok123", authHeader)
+    }
+
+    @Test
+    fun listHandlesNullBoardFqbnFromBackend() = runTest {
+        val projectApi = api { req ->
+            when {
+                req.url.encodedPath.endsWith("/projects") -> respond(
+                    """[{"id":"44444444-4444-4444-4444-444444444444","name":"Draft","boardFqbn":null,"version":1,"updatedAt":"2026-01-01T00:00:00Z"}]""",
+                    HttpStatusCode.OK, jsonHeaders,
+                )
+                req.url.encodedPath.endsWith("/source") -> respond("", HttpStatusCode.NotFound)
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        val projects = projectApi.list()
+        assertEquals(1, projects.size)
+        assertEquals("", projects[0].boardFqbn)
+        assertEquals("", projects[0].content)
+        assertEquals(1L, projects[0].version)
     }
 }

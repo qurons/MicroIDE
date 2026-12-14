@@ -73,6 +73,69 @@ class MigrationTest {
         driver.close()
     }
 
+    @Test
+    fun migrationV1toV4CreatesLocalProjectWithRemoteId() {
+        val driver = JdbcSqliteDriver(IN_MEMORY)
+        driver.execute(
+            null,
+            """
+            CREATE TABLE project(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            0,
+        )
+        driver.execute(null, "PRAGMA user_version = 1", 0)
+
+        MicroIdeDatabase.Schema.migrate(driver, 1, 4)
+
+        val db = MicroIdeDatabase(driver)
+        db.local_projectQueries.upsert("local-1", "server-uuid-1", "Blink", "arduino:avr:uno", "void setup(){}", 0L, 2L, 100L)
+        val row = db.local_projectQueries.selectById("local-1").executeAsOne()
+        assertEquals("server-uuid-1", row.remote_id)
+        assertEquals(2L, row.base_version)
+
+        driver.close()
+    }
+
+    @Test
+    fun migrationV3toV4PreservesExistingLocalProjectsAndAddsRemoteId() {
+        val driver = JdbcSqliteDriver(IN_MEMORY)
+        driver.execute(
+            null,
+            """
+            CREATE TABLE local_project (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                board_fqbn TEXT NOT NULL,
+                content TEXT NOT NULL,
+                dirty INTEGER NOT NULL,
+                base_version INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            0,
+        )
+        driver.execute(null, "PRAGMA user_version = 3", 0)
+        driver.execute(
+            null,
+            "INSERT INTO local_project(id, name, board_fqbn, content, dirty, base_version, updated_at) VALUES ('p1', 'Legacy', 'arduino:avr:uno', 'code', 1, 3, 42)",
+            0,
+        )
+
+        MicroIdeDatabase.Schema.migrate(driver, 3, 4)
+
+        val db = MicroIdeDatabase(driver)
+        val row = db.local_projectQueries.selectById("p1").executeAsOne()
+        assertEquals("Legacy", row.name)
+        assertEquals(3L, row.base_version)
+        assertNull(row.remote_id)
+
+        driver.close()
+    }
+
     private companion object {
         const val IN_MEMORY = "jdbc:sqlite:"
     }

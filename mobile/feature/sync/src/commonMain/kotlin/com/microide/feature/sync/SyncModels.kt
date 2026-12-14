@@ -10,10 +10,17 @@ data class ProjectSnapshot(
 )
 
 /**
- * Local record: the working snapshot, whether it has unsynced local edits ([dirty]), and the [baseVersion]
- * last reconciled with the server. Conflict detection compares [baseVersion] against the remote version.
+ * Local record: the working snapshot, whether it has unsynced local edits ([dirty]), the [baseVersion]
+ * last reconciled with the server, and the optional [remoteId] (server-assigned UUID, null until first push).
+ * Conflict detection compares [baseVersion] against the remote version; [remoteId] bridges client-generated
+ * local IDs and server-assigned UUIDs (MI-141).
  */
-data class LocalEntry(val snapshot: ProjectSnapshot, val dirty: Boolean, val baseVersion: Long)
+data class LocalEntry(
+    val snapshot: ProjectSnapshot,
+    val dirty: Boolean,
+    val baseVersion: Long,
+    val remoteId: String? = null,
+)
 
 enum class ConflictResolution { KEEP_LOCAL, KEEP_REMOTE }
 

@@ -5,12 +5,13 @@ class SyncUnavailableException(message: String) : RuntimeException(message)
 
 /**
  * Server contract for project sync (MI-141), mirroring the MI-140 backend CRUD. The engine depends only on
- * this, so the transport (real Ktor HTTP client) is swappable; tests use a fake. [push] returns the stored
- * snapshot with its new server version.
+ * this, so the transport (real Ktor HTTP client) is swappable; tests use a fake. When [remoteId] is null,
+ * [push] creates a new server project and returns the server-assigned id and monotonic version; when
+ * [remoteId] is non-null, [push] updates that server project in place.
  */
 interface ProjectApi {
     suspend fun list(): List<ProjectSnapshot>
-    suspend fun push(snapshot: ProjectSnapshot): ProjectSnapshot
+    suspend fun push(snapshot: ProjectSnapshot, remoteId: String? = null): ProjectSnapshot
 }
 
 /** Local persistence port (SQLDelight-backed in production, MI-014/MI-021). */

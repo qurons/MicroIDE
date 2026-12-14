@@ -31,15 +31,17 @@ import kotlinx.coroutines.delay
 
 /**
  * Board browser (MI-042): search the catalog, list boards, open a detail view with package versions and
- * configurable options, and select a board for a project via [onBoardSelected]. Loads through
- * [BoardRepository], so it stays usable offline by falling back to the cached snapshot (source badge shown).
+ * configurable options, and select a validated [BoardConfig] for a project via [onBoardSelected]. Loads
+ * through [BoardRepository], so it stays usable offline by falling back to the cached snapshot (source badge
+ * shown). When [initialConfig] matches an opened board, its saved selections are pre-loaded.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BoardBrowserScreen(
     repository: BoardRepository,
     onBack: () -> Unit,
-    onBoardSelected: (fqbn: String) -> Unit,
+    onBoardSelected: (BoardConfig) -> Unit,
+    initialConfig: BoardConfig? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var outcome by remember { mutableStateOf<CatalogOutcome?>(null) }
@@ -85,7 +87,11 @@ fun BoardBrowserScreen(
                     items(outcome?.boards ?: emptyList(), key = { it.fqbn }) { board ->
                         Card(onClick = {
                             selected = board
-                            config = BoardConfig.fromBoard(board)
+                            config = if (initialConfig != null && initialConfig.fqbn == board.fqbn) {
+                                initialConfig
+                            } else {
+                                BoardConfig.fromBoard(board)
+                            }
                             packages = emptyList()
                         }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp)) {
@@ -135,7 +141,11 @@ fun BoardBrowserScreen(
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                         Button(
-                            onClick = { onBoardSelected(board.fqbn) },
+                            onClick = {
+                                if (result is BoardConfigResult.Valid) {
+                                    onBoardSelected(result.config)
+                                }
+                            },
                             enabled = result is BoardConfigResult.Valid,
                             modifier = Modifier.fillMaxWidth(),
                         ) {

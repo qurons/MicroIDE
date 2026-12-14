@@ -9,6 +9,7 @@ import com.microide.feature.usb.upload.Stk500Uploader
 import com.microide.feature.usb.upload.UploaderRegistry
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -101,5 +102,57 @@ class BuildWorkflowTest {
         val state = workflow.state.value
         assertIs<BuildWorkflowState.Succeeded>(state)
         assertTrue(state.uploadPlan.contains("STK500"), state.uploadPlan)
+    }
+
+    @Test
+    fun incrementalLogsDeduplicateAcrossPollsAndCaptureFinalLines() = runTest {
+        val seenAfter = mutableListOf<Long?>()
+        val api = object : BuildApi {
+            private var polls = 0
+            override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?) =
+                BuildDto("b-inc", "QUEUED")
+            override suspend fun status(buildId: String) = when (polls++) {
+                0 -> BuildDto(buildId, "RUNNING")
+                else -> BuildDto(buildId, "FAILED", "linker error")
+            }
+            override suspend fun logs(buildId: String) = emptyList<BuildLogDto>()
+            override suspend fun logsSince(buildId: String, lastEventId: Long?): List<BuildLogDto> {
+                seenAfter += lastEventId
+                return when (lastEventId) {
+                    null -> listOf(BuildLogDto(0, "INFO", "queued"), BuildLogDto(1, "INFO", "compiling"))
+                    1L -> listOf(
+                        BuildLogDto(1, "INFO", "compiling"), // duplicate server replay ignored
+                        BuildLogDto(2, "ERROR", "undefined reference"),
+                    )
+                    else -> emptyList()
+                }
+            }
+            override suspend fun cancel(buildId: String) = Unit
+            override suspend fun downloadArtifact(buildId: String) = ByteArray(0)
+        }
+        val workflow = BuildWorkflow(api, registry(), delay = { })
+        workflow.start("esp32:esp32:esp32s3", "src/main.ino", "k5")
+
+        val state = workflow.state.value
+        assertIs<BuildWorkflowState.Failed>(state)
+        assertEquals(listOf("queued", "compiling", "undefined reference", "linker error"), state.diagnostics)
+        assertEquals(listOf(null, 1L, 2L), seenAfter)
+    }
+
+    @Test
+    fun midBuildNetworkDropTransitionsToOffline() = runTest {
+        val api = object : BuildApi {
+            override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?) =
+                BuildDto("b-drop", "QUEUED")
+            override suspend fun status(buildId: String): BuildDto =
+                throw BuildApiUnavailableException("connection reset")
+            override suspend fun logs(buildId: String) = listOf(BuildLogDto(0, "INFO", "queued"))
+            override suspend fun cancel(buildId: String) = Unit
+            override suspend fun downloadArtifact(buildId: String) = ByteArray(0)
+        }
+        val workflow = BuildWorkflow(api, registry(), delay = { })
+        workflow.start("esp32:esp32:esp32s3", "src/main.ino", "k6")
+
+        assertIs<BuildWorkflowState.Offline>(workflow.state.value)
     }
 }

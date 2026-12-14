@@ -33,37 +33,56 @@ class BuildWorkflow(
 
     suspend fun start(boardFqbn: String, sourceRef: String, idempotencyKey: String?) {
         _state.value = BuildWorkflowState.Submitting
-        val created = try {
-            api.create(boardFqbn, sourceRef, idempotencyKey)
+        try {
+            val created = api.create(boardFqbn, sourceRef, idempotencyKey)
+            currentId = created.id
+
+            var status = created
+            val logs = mutableListOf<String>()
+            val seenSeq = mutableSetOf<Long>()
+            var lastSeq: Long? = null
+            var polls = 0
+
+            suspend fun pullLogs(buildId: String) {
+                for (entry in api.logsSince(buildId, lastSeq)) {
+                    if (seenSeq.add(entry.seq)) {
+                        logs += entry.message
+                        if (lastSeq == null || entry.seq > lastSeq!!) {
+                            lastSeq = entry.seq
+                        }
+                    }
+                }
+            }
+
+            while (polls < maxPolls && !status.isTerminal) {
+                pullLogs(status.id)
+                _state.value = BuildWorkflowState.Running(status.id, logs.toList())
+                delay(pollMs)
+                status = api.status(status.id)
+                polls++
+            }
+            // Pull any final log lines emitted right as the build reached a terminal state.
+            pullLogs(status.id)
+
+            when (status.status) {
+                "SUCCEEDED" -> succeed(boardFqbn, status.id)
+                "FAILED" -> _state.value = BuildWorkflowState.Failed(status.id, logs + listOfNotNull(status.error))
+                "CANCELLED" -> _state.value = BuildWorkflowState.Cancelled(status.id)
+                else -> _state.value = BuildWorkflowState.Failed(status.id, logs + "build did not finish in time")
+            }
         } catch (e: BuildApiUnavailableException) {
             _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
-            return
-        }
-        currentId = created.id
-
-        var status = created
-        var logs = emptyList<String>()
-        var polls = 0
-        while (polls < maxPolls && !status.isTerminal) {
-            logs = api.logs(status.id).map { it.message }
-            _state.value = BuildWorkflowState.Running(status.id, logs)
-            delay(pollMs)
-            status = api.status(status.id)
-            polls++
-        }
-
-        when (status.status) {
-            "SUCCEEDED" -> succeed(boardFqbn, status.id)
-            "FAILED" -> _state.value = BuildWorkflowState.Failed(status.id, logs + listOfNotNull(status.error))
-            "CANCELLED" -> _state.value = BuildWorkflowState.Cancelled(status.id)
-            else -> _state.value = BuildWorkflowState.Failed(status.id, logs + "build did not finish in time")
         }
     }
 
     suspend fun cancel() {
         val id = currentId ?: return
-        api.cancel(id)
-        _state.value = BuildWorkflowState.Cancelled(id)
+        try {
+            api.cancel(id)
+            _state.value = BuildWorkflowState.Cancelled(id)
+        } catch (e: BuildApiUnavailableException) {
+            _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
+        }
     }
 
     private suspend fun succeed(boardFqbn: String, buildId: String) {

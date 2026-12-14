@@ -23,6 +23,7 @@ class SqlDelightLocalProjectStore(
     override fun put(id: String, entry: LocalEntry) {
         queries.upsert(
             id,
+            entry.remoteId,
             entry.snapshot.name,
             entry.snapshot.boardFqbn,
             entry.snapshot.content,
@@ -50,5 +51,6 @@ class SqlDelightLocalProjectStore(
         ProjectSnapshot(id, name, board_fqbn, content, base_version),
         dirty = dirty != 0L,
         baseVersion = base_version,
+        remoteId = remote_id,
     )
 }

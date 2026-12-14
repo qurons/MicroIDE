@@ -47,11 +47,18 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
         Route.SerialMonitor -> SerialMonitorScreen(monitor = graph.serialMonitor, onBack = { navigator.back() })
         Route.Build -> BuildScreen(workflow = graph.buildWorkflow, onBack = { navigator.back() })
         Route.Files -> FileExplorerScreen(store = graph.fileStore, onBack = { navigator.back() })
-        Route.Boards -> BoardBrowserScreen(
-            repository = graph.boardRepository,
-            onBack = { navigator.back() },
-            onBoardSelected = { navigator.back() },
-        )
+        Route.Boards -> {
+            val draft by graph.activeProjectDraft.collectAsState()
+            BoardBrowserScreen(
+                repository = graph.boardRepository,
+                initialConfig = draft.boardConfig,
+                onBack = { navigator.back() },
+                onBoardSelected = { config ->
+                    graph.applyBoardConfig(config)
+                    navigator.back()
+                },
+            )
+        }
     }
 }
 
