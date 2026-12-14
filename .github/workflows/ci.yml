@@ -1,0 +1,76 @@
+# MicroIDE CI pipeline (MI-154): automatic PR/push verification for backend, mobile, worker image & security hygiene.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-hygiene:
+    name: Secrets & Version Policy Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject committed secrets or keystores
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)|\.(jks|keystore|p12|pem|key)$'; then
+            echo "ERROR: Secret/keystore file is tracked in git!"
+            exit 1
+          fi
+      - name: Enforce pinned dependency versions (MI-003)
+        run: |
+          if grep -E '"[^"]*(\+|LATEST|RELEASE|SNAPSHOT)"' mobile/gradle/libs.versions.toml backend/gradle/libs.versions.toml; then
+            echo "ERROR: Dynamic dependency version detected in version catalog!"
+            exit 1
+          fi
+
+  backend:
+    name: Backend Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run backend tests (-Xlint:all -Werror + Testcontainers Postgres)
+        working-directory: backend
+        run: ./gradlew test --no-daemon
+
+  mobile:
+    name: Mobile Host Tests & Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run KMP Android host tests and assemble Debug APK
+        working-directory: mobile
+        run: ./gradlew testAndroidHostTest :androidApp:assembleDebug --no-daemon
+
+  worker-image:
+    name: Worker Image Build & Hardening Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Dockerfile pins base image and runs non-root (MI-112)
+        run: |
+          if grep -E '^FROM .*:latest' build-worker/Dockerfile; then
+            echo "ERROR: Worker base image must not use :latest"
+            exit 1
+          fi
+          grep -q '^USER 65534:65534' build-worker/Dockerfile
+      - name: Build worker container image
+        run: docker build -t microide-build-worker:ci-${{ github.sha }} build-worker
