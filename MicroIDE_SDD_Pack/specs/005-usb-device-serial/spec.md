@@ -1,6 +1,6 @@
 # SPEC-USB-001 — Android USB Device and Serial Session
 
-**Version:** 0.1 | **Status:** DRAFT — hardware PoC va security review talab qilinadi | **Priority:** P0  
+**Version:** 1.0 | **Status:** APPROVED | **Priority:** P0  
 **Tasks:** MI-120–MI-125 | **TAD:** Sections 10, 17, 19
 
 ## Problem and goals
@@ -65,8 +65,11 @@ Denied permission returns to DISCONNECTED. Connection/transport failure enters E
 ## Hardware test matrix
 Record Android phone/OS, OTG cable, board/revision, USB bridge VID/PID, baud rate, permission, RX/TX, detach recovery and app version.
 
-## Open questions
-- USB serial driver/library selection after PoC.
-- Minimum Android API level.
-- Initial ESP32-S3 dev boards and USB bridge variants.
-- Default log buffer size after performance testing.
+## Open questions (Resolved for v1.0)
+- **USB serial transport:** Framework-only `CdcAcmSerialTransport` for native CDC-ACM (ESP32-S3, Uno R3) with `SerialTransport` port for vendor adapters (`docs/notes/MI-121-serial.md`).
+- **Minimum Android API:** API 26 (`android-minSdk = 26`).
+- **Initial boards:** ESP32-S3 Dev Module (native USB CDC) and Arduino Uno R3 (`docs/hardware/MI-155-compatibility-matrix.md`).
+- **Default log buffer:** 5,000-line bounded ring buffer with drop accounting (`SerialLogBuffer.DEFAULT_MAX_ENTRIES = 5000`).
+
+## Change history
+- **1.0 (2026-12-14):** Resolved open questions via MI-121/MI-122/MI-123 PoCs; promoted `DRAFT → APPROVED`.

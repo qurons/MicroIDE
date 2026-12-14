@@ -1,6 +1,6 @@
 # SPEC-BUILD-001 — Cloud Build Job
 
-**Version:** 0.1 | **Status:** DRAFT — security review talab qilinadi | **Priority:** P0  
+**Version:** 1.0 | **Status:** APPROVED | **Priority:** P0  
 **Tasks:** MI-110–MI-118 | **TAD:** Sections 8, 9, 11, 12, 17
 
 ## Problem and goals
@@ -73,5 +73,10 @@ Any non-terminal state may transition to FAILED, CANCELLED or TIMED_OUT as allow
 ## Test plan
 State machine, validation, idempotency, ownership, worker timeout/limits/cleanup/egress, API/SSE contract, malicious archive and command-injection tests.
 
-## Open questions
-Queue technology, initial quotas/retention and pinned board/toolchain versions require explicit decisions.
+## Open questions (Resolved for v1.0)
+- **Queue technology:** PostgreSQL `FOR UPDATE SKIP LOCKED` (`JdbcJobQueue`, Flyway `V5__job_queue.sql`).
+- **Quotas & retention:** 120 req/min default API rate limit (`MI-151`); 30-day artifact retention, 90-day source retention (`MI-104`).
+- **Pinned toolchains:** `arduino:avr@1.8.8`, `esp32:esp32@4.0.0`, `ARDUINO_CLI_VERSION=1.2.0` (`MI-111/MI-116/MI-117`).
+
+## Change history
+- **1.0 (2026-12-14):** Resolved open questions and completed MI-152 security review; promoted `DRAFT → APPROVED`.

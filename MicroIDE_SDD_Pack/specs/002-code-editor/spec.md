@@ -1,6 +1,6 @@
 # SPEC-EDITOR-001 — Code Editor Core
 
-**Version:** 0.1 | **Status:** DRAFT — editor PoC va review talab qilinadi | **Priority:** P0  
+**Version:** 1.0 | **Status:** APPROVED | **Priority:** P0  
 **Tasks:** MI-030–MI-033 | **TAD:** Sections 4, 7
 
 ## Problem and goals
@@ -54,7 +54,10 @@ MVP’da to‘liq clangd/LSP, debugging, visual circuit editor yoki collaborativ
 ## Test plan
 Unit: state/dirty logic. Integration: editor-to-repository save. UI: keyboard, selection, tabs, find/replace. Performance: agreed benchmark. Accessibility: labels and scalable text.
 
-## Open questions
-- Editor engine selection depends on MI-030 PoC.
-- Minimum Android test device needs product decision.
-- Supported file size/line count thresholds require measurement.
+## Open questions (Resolved for v1.0)
+- **Editor engine:** Accepted via ADR-0006 — Sora Editor (`0.24.7`) on Android; Compose KMP editor fallback on iOS.
+- **Minimum Android API:** API 26 (`android-minSdk = 26`).
+- **Benchmark threshold:** Measured in `docs/benchmarks/MI-030-editor.md` & `MI-160` (2,000-line C++ file incremental lexing + scroll).
+
+## Change history
+- **1.0 (2026-12-14):** Resolved open questions via ADR-0006 & MI-030 benchmark; promoted `DRAFT → APPROVED`.
