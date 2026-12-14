@@ -29,3 +29,12 @@ iOS `UnsupportedUsbDeviceSource` qaytaradi (ADR-0001, Android-first).
 - Bu modul faqat **aniqlaydi**; interfeysni ochish, endpoint/bulk transfer va serial driver tanlovi MI-121.
 - Board geyristikasi konservativ; foydalanuvchi tanlovi (MI-042) authoritative hisoblanadi.
 - Sora'dagi LGPL kabi litsenziya masalasi yo'q: faqat Android framework API, qo'shimcha dependency yo'q.
+
+## MI-121 — serial transport qatlami (`.../serial`)
+
+`SerialTransport` contract (TAD §10.1) + sof qatlam: `SerialSettings` (baud/parity/data/stop),
+`SerialFrameDecoder` (byte-stream → lines), `LineEnding` / `ByteFormatter` (ASCII/HEX), `SerialDriverPlanner`
+(chipset → framework/vendor), `EchoLoopbackTransport` (fake two-way). Android tomonda **framework-only
+`CdcAcmSerialTransport`** (ESP32-S3 native USB + Uno R3, tashqi libsiz). Baholash va moslik matritsasi:
+[docs/notes/MI-121-serial.md](../../../docs/notes/MI-121-serial.md). Vendor chip'lar (CH340/CP210x/FTDI/PL2303)
+va real-hardware tasdig'i — follow-up.
