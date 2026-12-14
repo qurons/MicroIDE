@@ -8,7 +8,11 @@ import platform.UIKit.UIViewController
 
 @Suppress("FunctionName", "unused") // Called from Swift.
 fun MainViewController(): UIViewController {
-    // MI-042f: inject the platform SQLDelight driver (native) so the board cache persists across restarts.
-    val graph = AppGraph(database = newDatabase(DriverFactory()))
+    // MI-042f/fw: inject the native SQLDelight driver (cache persists) + the live backend base URL so the
+    // board browser uses KtorBoardApi against /api/v1/boards (iOS simulator reaches the Mac host on localhost).
+    val graph = AppGraph(
+        database = newDatabase(DriverFactory()),
+        boardApiBaseUrl = "http://localhost:8080/api/v1",
+    )
     return ComposeUIViewController { App(graph) }
 }

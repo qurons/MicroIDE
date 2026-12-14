@@ -13,10 +13,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // MI-042f: inject the platform SQLDelight driver so the board cache persists across restarts.
+        // MI-042f/fw: inject the platform SQLDelight driver (cache persists) and the live backend base URL
+        // so the board browser uses KtorBoardApi against /api/v1/boards (falls back to cache offline).
         val graph = AppGraph(
             logger = (application as MicroIdeApplication).logger,
             database = newDatabase(DriverFactory(applicationContext)),
+            boardApiBaseUrl = BuildConfig.BACKEND_BASE_URL,
         )
         setContent { App(graph) }
     }
