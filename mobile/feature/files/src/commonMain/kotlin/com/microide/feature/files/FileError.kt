@@ -7,6 +7,7 @@ enum class FileError {
     ALREADY_EXISTS,
     IS_DIRECTORY,
     NOT_A_DIRECTORY,
+    IO,
 }
 
 /** Internal signal carrying a {@link FileError}; the store converts it to a {@link FileResult.Err}. */

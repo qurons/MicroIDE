@@ -30,7 +30,11 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FileExplorerScreen(store: ProjectFileStore, onBack: () -> Unit) {
+fun FileExplorerScreen(
+    store: ProjectFileStore,
+    onBack: () -> Unit,
+    onOpenInEditor: ((FilePath) -> Unit)? = null,
+) {
     var version by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<FilePath?>(null) }
     var content by remember { mutableStateOf("") }
@@ -63,6 +67,9 @@ fun FileExplorerScreen(store: ProjectFileStore, onBack: () -> Unit) {
                             content = (store.read(node.path) as? FileResult.Ok)?.value ?: ""
                         }, modifier = Modifier.weight(1f)) {
                             Text(if (node.isDirectory) "📁 ${node.name}" else "   ${node.name}")
+                        }
+                        if (!node.isDirectory && onOpenInEditor != null) {
+                            TextButton(onClick = { onOpenInEditor(node.path) }) { Text("Edit") }
                         }
                         TextButton(onClick = { dialog = Dialog.Rename(node.path) }) { Text("Rename") }
                         TextButton(onClick = {
@@ -98,10 +105,21 @@ fun FileExplorerScreen(store: ProjectFileStore, onBack: () -> Unit) {
             text = { OutlinedTextField(value = input, onValueChange = { input = it }, singleLine = true, label = { Text(dlg.label()) }) },
             confirmButton = {
                 TextButton(onClick = {
-                    val result: FileResult<*> = when (dlg) {
-                        Dialog.NewFile -> store.createFile(FilePath.of(input), "")
-                        Dialog.NewFolder -> store.mkdir(FilePath.of(input))
-                        is Dialog.Rename -> store.rename(dlg.path, input.substringAfterLast('/'))
+                    val result: FileResult<*> = fileResultOf {
+                        when (dlg) {
+                            Dialog.NewFile -> when (val r = store.createFile(FilePath.of(input), "")) {
+                                is FileResult.Err -> throw FileOperationException(r.error)
+                                is FileResult.Ok -> Unit
+                            }
+                            Dialog.NewFolder -> when (val r = store.mkdir(FilePath.of(input))) {
+                                is FileResult.Err -> throw FileOperationException(r.error)
+                                is FileResult.Ok -> Unit
+                            }
+                            is Dialog.Rename -> when (val r = store.rename(dlg.path, input.substringAfterLast('/'))) {
+                                is FileResult.Err -> throw FileOperationException(r.error)
+                                is FileResult.Ok -> Unit
+                            }
+                        }
                     }
                     error = result.toErrorOrNull()
                     version++

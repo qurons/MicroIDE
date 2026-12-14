@@ -25,6 +25,7 @@ object Workspace {
         WorkspaceFeature("upload", "Firmware Upload", "Flash firmware to the board", "EPIC 07", FeatureStatus.PLANNED),
         WorkspaceFeature("boards", "Board Manager", "Boards, platforms and versions (Browser PoC)", "EPIC 04", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("libraries", "Libraries", "Search, install and lock dependencies (MI-132)", "EPIC 08", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("account", "Account & Security", "Keystore/Keychain cloud session (MI-103/150)", "EPIC 10", FeatureStatus.IN_DEVELOPMENT),
     )
 
     fun byStatus(status: FeatureStatus): List<WorkspaceFeature> = features.filter { it.status == status }

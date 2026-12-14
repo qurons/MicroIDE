@@ -71,6 +71,7 @@ class AppGraph(
     private val boardCacheOverride: BoardCache? = null,
     val tokenStore: SecureTokenStore = InMemorySecureTokenStore(),
     private val libraryApiOverride: LibraryApi? = null,
+    private val fileStoreOverride: ProjectFileStore? = null,
 ) {
     /**
      * Serial monitor controller. Backed by [EchoLoopbackTransport] for the PoC (no USB host in CI);
@@ -109,8 +110,8 @@ class AppGraph(
         return BuildWorkflow(api)
     }
 
-    /** Project file store (MI-022). In-memory for the PoC; real app-private/SAF storage lands with MI-021. */
-    val fileStore: ProjectFileStore by lazy { InMemoryProjectFileStore() }
+    /** Project file store (MI-021/MI-022). Android injects app-private AtomicDiskProjectFileStore; tests default to in-memory. */
+    val fileStore: ProjectFileStore by lazy { fileStoreOverride ?: InMemoryProjectFileStore() }
 
     /** Project repository (MI-020, SPEC-PROJ-001 APPROVED): recent projects, manifest validation, templates. */
     val projectRepository: ProjectRepository by lazy { InMemoryProjectRepository() }

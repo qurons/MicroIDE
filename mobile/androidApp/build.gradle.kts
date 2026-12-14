@@ -57,6 +57,7 @@ android {
 dependencies {
     implementation(projects.shared)
     implementation(projects.core.db) // MI-042f: platform SQLDelight DriverFactory injected into AppGraph
+    implementation(projects.feature.files) // MI-021: Android app-private AtomicDiskProjectFileStore
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
 

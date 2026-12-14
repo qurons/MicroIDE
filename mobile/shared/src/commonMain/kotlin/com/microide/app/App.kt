@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.microide.app.auth.AccountScreen
 import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.di.AppGraph
 import com.microide.app.di.LocalAppGraph
@@ -17,6 +18,8 @@ import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.ui.BuildScreen
 import com.microide.feature.catalog.BoardBrowserScreen
 import com.microide.feature.catalog.library.LibraryManagerScreen
+import com.microide.feature.editor.engine.platformEditorEngines
+import com.microide.feature.editor.integration.ProjectEditorScreen
 import com.microide.feature.editor.lab.EditorLabScreen
 import com.microide.feature.files.FileExplorerScreen
 import com.microide.feature.usb.lab.UsbLabScreen
@@ -41,7 +44,7 @@ fun App(graph: AppGraph = remember { AppGraph() }) {
 @Composable
 private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
     val stack by navigator.stack.collectAsState()
-    when (stack.last()) {
+    when (val current = stack.last()) {
         Route.Home -> HomeScreen(
             onFeatureClick = { id -> routeForId(id)?.let(navigator::navigate) },
         )
@@ -52,6 +55,16 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
             onBack = { navigator.back() },
         )
         Route.EditorLab -> EditorLabScreen(onBack = { navigator.back() }, darkTheme = dark)
+        is Route.ProjectEditor -> {
+            val engine = remember { platformEditorEngines().first() }
+            ProjectEditorScreen(
+                engine = engine,
+                store = graph.fileStore,
+                path = current.path,
+                darkTheme = dark,
+                onBack = { navigator.back() },
+            )
+        }
         Route.UsbLab -> UsbLabScreen(onBack = { navigator.back() })
         Route.SerialMonitor -> SerialMonitorScreen(monitor = graph.serialMonitor, onBack = { navigator.back() })
         Route.Build -> {
@@ -64,7 +77,11 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
                 lockedDependencies = locked,
             )
         }
-        Route.Files -> FileExplorerScreen(store = graph.fileStore, onBack = { navigator.back() })
+        Route.Files -> FileExplorerScreen(
+            store = graph.fileStore,
+            onBack = { navigator.back() },
+            onOpenInEditor = { path -> navigator.navigate(Route.ProjectEditor(path)) },
+        )
         Route.Boards -> {
             val draft by graph.activeProjectDraft.collectAsState()
             BoardBrowserScreen(
@@ -82,6 +99,10 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
             manager = graph.libraryManager,
             onBack = { navigator.back() },
         )
+        Route.Account -> AccountScreen(
+            tokenStore = graph.tokenStore,
+            onBack = { navigator.back() },
+        )
     }
 }
 
@@ -94,5 +115,6 @@ private fun routeForId(id: String): Route? = when (id) {
     "files" -> Route.Files
     "boards" -> Route.Boards
     "libraries" -> Route.Libraries
+    "account" -> Route.Account
     else -> null
 }
