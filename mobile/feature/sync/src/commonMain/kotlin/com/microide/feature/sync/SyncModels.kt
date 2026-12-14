@@ -1,0 +1,34 @@
+package com.microide.feature.sync
+
+/** A project's synced data + monotonic server version (MI-141). */
+data class ProjectSnapshot(
+    val id: String,
+    val name: String,
+    val boardFqbn: String,
+    val content: String,
+    val version: Long,
+)
+
+/**
+ * Local record: the working snapshot, whether it has unsynced local edits ([dirty]), and the [baseVersion]
+ * last reconciled with the server. Conflict detection compares [baseVersion] against the remote version.
+ */
+data class LocalEntry(val snapshot: ProjectSnapshot, val dirty: Boolean, val baseVersion: Long)
+
+enum class ConflictResolution { KEEP_LOCAL, KEEP_REMOTE }
+
+/** A two-sided change: both local and remote diverged from [baseVersion]. Never auto-overwritten. */
+data class SyncConflict(
+    val projectId: String,
+    val local: ProjectSnapshot,
+    val remote: ProjectSnapshot,
+    val baseVersion: Long,
+)
+
+sealed interface SyncState {
+    data object Idle : SyncState
+    data object Syncing : SyncState
+    data object UpToDate : SyncState
+    data class Conflicts(val conflicts: List<SyncConflict>) : SyncState
+    data class Offline(val message: String) : SyncState
+}
