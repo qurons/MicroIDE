@@ -4,12 +4,14 @@ import com.microide.backend.build.domain.Build;
 import com.microide.backend.build.domain.BuildEvent;
 import com.microide.backend.queue.Job;
 import com.microide.backend.queue.JobQueue;
+import com.microide.backend.shared.web.CorrelationIds;
 import com.microide.backend.storage.ObjectStorage;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.MDC;
 
 /**
  * Build worker (MI-111): claims a job from the {@link JobQueue}, drives the {@link Build} state machine
@@ -49,23 +51,35 @@ public class BuildWorker {
             return Optional.of(new WorkerOutcome(job.id(), null, List.of(), "invalid job payload", false));
         }
 
-        queue.heartbeat(job.id(), workerId, now, lease);
-        Build build = Build.create(job.id(), job.maxAttempts(), now).apply(BuildEvent.START, now);
-
-        List<String> logs = new ArrayList<>();
-        Compiler.CompileOutcome outcome = compiler.compile(
-                new Compiler.CompileRequest(spec.boardFqbn(), spec.sourceRef()), logs::add);
-
-        if (outcome.success()) {
-            build = build.apply(BuildEvent.SUCCEED, now);
-            storage.put(spec.ownerId(), artifactKey(job.id()), outcome.firmware(), null, ARTIFACT_RETENTION);
-            queue.complete(job.id(), workerId, now);
-            return Optional.of(new WorkerOutcome(job.id(), build.status(), List.copyOf(logs), outcome.message(), true));
+        String previousCid = MDC.get(CorrelationIds.MDC_KEY);
+        if (spec.correlationId() != null) {
+            MDC.put(CorrelationIds.MDC_KEY, spec.correlationId());
         }
+        try {
+            queue.heartbeat(job.id(), workerId, now, lease);
+            Build build = Build.create(job.id(), job.maxAttempts(), now).apply(BuildEvent.START, now);
 
-        build = build.apply(BuildEvent.FAIL, now);
-        queue.fail(job.id(), workerId, outcome.message(), now);
-        return Optional.of(new WorkerOutcome(job.id(), build.status(), List.copyOf(logs), outcome.message(), false));
+            List<String> logs = new ArrayList<>();
+            Compiler.CompileOutcome outcome = compiler.compile(
+                    new Compiler.CompileRequest(spec.boardFqbn(), spec.sourceRef()), logs::add);
+
+            if (outcome.success()) {
+                build = build.apply(BuildEvent.SUCCEED, now);
+                storage.put(spec.ownerId(), artifactKey(job.id()), outcome.firmware(), null, ARTIFACT_RETENTION);
+                queue.complete(job.id(), workerId, now);
+                return Optional.of(new WorkerOutcome(job.id(), build.status(), List.copyOf(logs), outcome.message(), true));
+            }
+
+            build = build.apply(BuildEvent.FAIL, now);
+            queue.fail(job.id(), workerId, outcome.message(), now);
+            return Optional.of(new WorkerOutcome(job.id(), build.status(), List.copyOf(logs), outcome.message(), false));
+        } finally {
+            if (previousCid == null) {
+                MDC.remove(CorrelationIds.MDC_KEY);
+            } else {
+                MDC.put(CorrelationIds.MDC_KEY, previousCid);
+            }
+        }
     }
 
     public static String artifactKey(String buildId) {

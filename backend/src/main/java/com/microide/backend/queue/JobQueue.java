@@ -37,4 +37,7 @@ public interface JobQueue {
     Optional<Job> find(String jobId);
 
     List<WorkerHealth> workerHealth(Instant now);
+
+    /** Current number of jobs in QUEUED state (MI-153 queue-depth observability). */
+    int queuedCount();
 }

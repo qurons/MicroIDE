@@ -115,6 +115,17 @@ public class InMemoryJobQueue implements JobQueue {
         return health;
     }
 
+    @Override
+    public int queuedCount() {
+        int queued = 0;
+        for (Job job : jobs.values()) {
+            if (job.state() == JobState.QUEUED) {
+                queued++;
+            }
+        }
+        return queued;
+    }
+
     /** Applies {@code update} to a job only while {@code guard} holds, atomically; returns whether it applied. */
     private boolean transition(String jobId, java.util.function.Predicate<Job> guard,
             java.util.function.Function<Job, Job> update) {

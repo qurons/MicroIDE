@@ -5,12 +5,14 @@ import com.microide.backend.build.BuildService;
 import com.microide.backend.build.CreateBuildRequest;
 import com.microide.backend.queue.Job;
 import com.microide.backend.queue.JobQueue;
+import com.microide.backend.shared.web.CorrelationIds;
 import com.microide.backend.storage.Checksums;
 import com.microide.backend.storage.ObjectStorage;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.slf4j.MDC;
 
 /**
  * End-to-end build pipeline (MI-116/MI-117) wiring the layers: submit creates a build via {@link BuildService}
@@ -41,8 +43,8 @@ public class BuildPipeline {
 
     public String submit(String ownerId, CreateBuildRequest request, String idempotencyKey, Instant now) {
         BuildJob job = builds.create(ownerId, idempotencyKey, request);
-        queue.enqueue(job.id(), "build", ownerId + "|" + request.boardFqbn() + "|" + request.sourceRef(),
-                MAX_ATTEMPTS, now);
+        BuildJobSpec spec = new BuildJobSpec(ownerId, request.boardFqbn(), request.sourceRef(), job.correlationId());
+        queue.enqueue(job.id(), "build", spec.encode(), MAX_ATTEMPTS, now);
         return job.id();
     }
 
@@ -54,20 +56,32 @@ public class BuildPipeline {
         Job q = claimed.get();
         BuildJobSpec spec = BuildJobSpec.parse(q.payload());
 
-        builds.start(q.id());
-        Compiler.CompileOutcome outcome = compiler.compile(
-                new Compiler.CompileRequest(spec.boardFqbn(), spec.sourceRef()),
-                line -> builds.appendLog(q.id(), "INFO", line));
-
-        if (outcome.success()) {
-            BuildJob done = builds.succeed(q.id(), outcome.firmware());
-            storeMetadata(spec, q.id(), outcome.firmware(), now);
-            queue.complete(q.id(), workerId, now);
-            return Optional.of(done);
+        String previousCid = MDC.get(CorrelationIds.MDC_KEY);
+        if (spec.correlationId() != null) {
+            MDC.put(CorrelationIds.MDC_KEY, spec.correlationId());
         }
-        BuildJob failed = builds.fail(q.id(), outcome.message());
-        queue.fail(q.id(), workerId, outcome.message(), now);
-        return Optional.of(failed);
+        try {
+            builds.start(q.id());
+            Compiler.CompileOutcome outcome = compiler.compile(
+                    new Compiler.CompileRequest(spec.boardFqbn(), spec.sourceRef()),
+                    line -> builds.appendLog(q.id(), "INFO", line));
+
+            if (outcome.success()) {
+                BuildJob done = builds.succeed(q.id(), outcome.firmware());
+                storeMetadata(spec, q.id(), outcome.firmware(), now);
+                queue.complete(q.id(), workerId, now);
+                return Optional.of(done);
+            }
+            BuildJob failed = builds.fail(q.id(), outcome.message());
+            queue.fail(q.id(), workerId, outcome.message(), now);
+            return Optional.of(failed);
+        } finally {
+            if (previousCid == null) {
+                MDC.remove(CorrelationIds.MDC_KEY);
+            } else {
+                MDC.put(CorrelationIds.MDC_KEY, previousCid);
+            }
+        }
     }
 
     private void storeMetadata(BuildJobSpec spec, String buildId, byte[] firmware, Instant now) {

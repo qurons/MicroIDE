@@ -191,4 +191,21 @@ class BuildApiTest {
         assertTrue(body.contains("compiling") && body.contains("linking"), body);
         assertFalse(body.contains("build queued"), "events <= Last-Event-ID must not be replayed: " + body);
     }
+
+    @Test
+    void createPreservesLockedDependenciesFromRequest() throws Exception {
+        CreateBuildRequest req = new CreateBuildRequest(
+                "esp32:esp32:esp32s3",
+                "proj-1/main.ino",
+                java.util.List.of(new CreateBuildRequest.LockedDependency("arduinojson", "7.2.0", "sha-720")));
+        mvc.perform(post("/api/v1/builds")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", bearer("alice"))
+                        .header("Idempotency-Key", "k-lock")
+                        .content(json.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.lockedDependencies.length()").value(1))
+                .andExpect(jsonPath("$.lockedDependencies[0].libraryId").value("arduinojson"))
+                .andExpect(jsonPath("$.lockedDependencies[0].version").value("7.2.0"));
+    }
 }

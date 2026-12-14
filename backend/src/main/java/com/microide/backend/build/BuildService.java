@@ -1,6 +1,8 @@
 package com.microide.backend.build;
 
 import com.microide.backend.build.api.ArtifactDto;
+import com.microide.backend.shared.observability.BuildMetrics;
+import com.microide.backend.shared.web.CorrelationIds;
 import com.microide.backend.storage.ObjectStorage;
 import com.microide.backend.storage.StoredObject;
 import java.time.Duration;
@@ -8,6 +10,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import static com.microide.backend.build.BuildException.Kind.INVALID_TRANSITION;
@@ -27,10 +31,17 @@ public class BuildService {
 
     private final BuildRepository repository;
     private final ObjectStorage storage;
+    private final BuildMetrics metrics;
 
     public BuildService(BuildRepository repository, ObjectStorage storage) {
+        this(repository, storage, new BuildMetrics());
+    }
+
+    @Autowired
+    public BuildService(BuildRepository repository, ObjectStorage storage, BuildMetrics metrics) {
         this.repository = repository;
         this.storage = storage;
+        this.metrics = metrics;
     }
 
     public BuildJob create(String ownerId, String idempotencyKey, CreateBuildRequest request) {
@@ -44,9 +55,12 @@ public class BuildService {
         if (existing.isPresent()) {
             return existing.get();
         }
+        String cid = MDC.get(CorrelationIds.MDC_KEY);
         BuildJob job = new BuildJob(UUID.randomUUID().toString(), ownerId, request.boardFqbn(), request.sourceRef(),
-                BuildStatus.QUEUED, idempotencyKey, Instant.now(), null, null, null, null);
+                BuildStatus.QUEUED, idempotencyKey, Instant.now(), null, null, null, null,
+                request.lockedDependencies(), cid);
         repository.save(job);
+        metrics.recordCreated();
         appendLog(job.id(), "INFO", "build queued");
         return job;
     }
@@ -62,6 +76,7 @@ public class BuildService {
         }
         BuildJob cancelled = job.withStatus(BuildStatus.CANCELLED, Instant.now());
         repository.save(cancelled);
+        metrics.recordCompleted("cancelled", elapsed(job.startedAt(), cancelled.finishedAt()));
         appendLog(id, "WARN", "build cancelled");
         return cancelled;
     }
@@ -87,6 +102,7 @@ public class BuildService {
         StoredObject stored = storage.put(job.ownerId(), artifactKey(id), artifact, null, ARTIFACT_RETENTION);
         BuildJob done = job.withArtifact(stored.key(), Instant.now());
         repository.save(done);
+        metrics.recordCompleted("succeeded", elapsed(job.startedAt(), done.finishedAt()));
         appendLog(id, "INFO", "build succeeded");
         return done;
     }
@@ -96,11 +112,21 @@ public class BuildService {
         if (job.status().isTerminal()) {
             throw new BuildException(INVALID_TRANSITION, "build already " + job.status());
         }
+        Instant now = Instant.now();
         BuildJob failed = new BuildJob(job.id(), job.ownerId(), job.boardFqbn(), job.sourceRef(), BuildStatus.FAILED,
-                job.idempotencyKey(), job.createdAt(), job.startedAt(), Instant.now(), null, error);
+                job.idempotencyKey(), job.createdAt(), job.startedAt(), now, null, error,
+                job.lockedDependencies(), job.correlationId());
         repository.save(failed);
+        metrics.recordCompleted("failed", elapsed(job.startedAt(), now));
         appendLog(id, "ERROR", "build failed");
         return failed;
+    }
+
+    private static Duration elapsed(Instant start, Instant end) {
+        if (start == null || end == null || end.isBefore(start)) {
+            return Duration.ZERO;
+        }
+        return Duration.between(start, end);
     }
 
     public List<BuildLog> logs(String ownerId, String id) {
