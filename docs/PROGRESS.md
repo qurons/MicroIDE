@@ -15,6 +15,7 @@ Oxirgi yangilanish: 2026-12-13. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 | MI-030 | Editor technology evaluation | DONE | `feature/editor`: Sora vs Compose PoC, `CppLexer`/incremental highlighter/undo, Editor Lab ekrani, benchmark ([natijalar](benchmarks/MI-030-editor.md)). Qaror: Android — Sora ([ADR-0006](adr/0006-editor-selection.md), Accepted). iOS holati ADR'da qayd etilgan. Real qurilma o'lchovi va IME tekshiruvi MI-031 boshiga o'tkazildi |
 | MI-120 | Android USB discovery PoC | PARTIAL | `feature/usb`: `UsbDeviceSource` contract, `AndroidUsbDeviceSource` (UsbManager + attach/detach/permission broadcast), chipset katalogi (CP210x/CH340/FTDI/PL2303/ESP/Arduino/CDC), board geyristikasi, `reduceUsbState`, USB Discovery Lab ekrani. Sof logika unit-testlangan (permission-denied + detach fake-transport bilan). **Qolgan:** real USB serial board'da attach/permission/detach tasdiqi (bu muhitda USB Host yo'q) — MI-121/MI-155 boshiga |
 | MI-121 | USB serial transport adapter | PARTIAL | `feature/usb/serial`: `SerialTransport` contract, `SerialSettings`/`LineEnding`/`SerialFrameDecoder`/`ByteFormatter`/`SerialDriverPlanner` (sof, testlangan), `EchoLoopbackTransport` (two-way + clean close), Android **framework-only `CdcAcmSerialTransport`** (ESP32-S3 native + Uno R3, tashqi libsiz). Baholash + moslik matritsasi: [notes/MI-121-serial.md](notes/MI-121-serial.md). **Qolgan:** vendor chip drayverlari (CH340/CP210x/FTDI/PL2303 — JitPack ADR yoki qo'lda) va real-hardware bulk/control tasdig'i (MI-155) |
+| MI-122 | Serial Monitor UI | PARTIAL | `feature/usb/monitor`: `SerialMonitor` + `SerialLogBuffer` (bounded ring, drop-accounting/backpressure, pause, timestamp, ASCII/HEX, export), `SerialMonitorScreen` (live RX/TX, baud chips, pause/resume/clear/export, TX input + line-ending), routing + Workspace kartasi. PoC `EchoLoopbackTransport` bilan ishlaydi (qurilmada ishlash uchun). Testlangan: buffer + monitor integration (two-way echo, pause-drop, clear, disconnect status). **Qolgan:** real `CdcAcmSerialTransport`ga ulanish + qurilmada uzluksiz log UI sinovi (MI-155) |
 
 ## Oxirgi tekshiruv natijalari (2026-12-13, Windows 11)
 
@@ -30,15 +31,15 @@ iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 
 | Buyruq | Natija |
 |---|---|
-| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **84/84 test** (core 21, shared 3, editor 22, **usb 38**), debug APK |
+| `mobile: ./gradlew :core:common:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **92/92 test** (core 21, shared 3, editor 22, **usb 46**), debug APK |
 
-MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
+MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. MI-122 monitor qatlami (SerialLogBuffer backpressure/pause/export/timestamp, SerialMonitor two-way echo + pause-drop + clear + disconnect status) unit-testlangan. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
 
 ## Keyingi qadamlar (TASK_BACKLOG §15 tartibida)
 
 1. **MI-031** — editor integration (Sora, MI-022 ga ham bog'liq): avval real qurilmada benchmark + IME tekshiruvi.
-2. **MI-122** — Serial Monitor UI (MI-121 transporti ustiga: RX live, TX, baud, ASCII/HEX, pause/clear/export).
-3. **MI-012** — DI va navigation tanlovi.
-4. **MI-014** — Room KMP vs SQLDelight PoC.
-5. **MI-101** — PostgreSQL + Flyway + Testcontainers.
-6. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker).
+2. **MI-012** — DI va navigation tanlovi (3 ta lab ekroni state-based routing'dan keyin kerak).
+3. **MI-014** — Room KMP vs SQLDelight PoC.
+4. **MI-101** — PostgreSQL + Flyway + Testcontainers.
+5. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker).
+6. **MI-123** — Firmware uploader abstraction (MI-121 transporti ustiga; MI-118 build natijasi bilan bog'lanadi).

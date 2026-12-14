@@ -1,18 +1,19 @@
 package com.microide.feature.usb.serial
 
 /**
- * Incremental byte-stream → text line framer (MI-121, reused by the MI-122 Serial Monitor). It buffers raw
- * bytes across arbitrary chunk boundaries and emits one string per newline, so partial UTF-8 sequences that
- * straddle two reads are decoded correctly. [maxLineBytes] bounds memory for a device that never sends a
- * newline (backpressure / runaway-log guard).
+ * Incremental byte-stream → line framer (MI-121, reused by the MI-122 Serial Monitor). It buffers raw
+ * bytes across arbitrary chunk boundaries and emits one entry per newline, so partial UTF-8 sequences that
+ * straddle two reads are decoded correctly. [feedRaw] returns the line bytes (for HEX display) and
+ * [feed] returns decoded text (for ASCII display). [maxLineBytes] bounds memory for a device that never
+ * sends a newline (backpressure / runaway-log guard).
  */
 class SerialFrameDecoder(private val maxLineBytes: Int = DEFAULT_MAX_LINE_BYTES) {
 
     private val pending = ArrayList<Byte>()
-    private val completed = ArrayList<String>()
+    private val completed = ArrayList<ByteArray>()
 
-    /** Feeds [chunk] and returns the lines completed by it (may be empty). */
-    fun feed(chunk: ByteArray): List<String> {
+    /** Feeds [chunk] and returns the raw bytes of each line completed by it (terminator stripped). */
+    fun feedRaw(chunk: ByteArray): List<ByteArray> {
         completed.clear()
         for (byte in chunk) {
             if (byte == NEWLINE) {
@@ -24,6 +25,9 @@ class SerialFrameDecoder(private val maxLineBytes: Int = DEFAULT_MAX_LINE_BYTES)
         }
         return ArrayList(completed)
     }
+
+    /** Feeds [chunk] and returns completed lines as UTF-8 text. */
+    fun feed(chunk: ByteArray): List<String> = feedRaw(chunk).map { it.decodeToString() }
 
     /** The current unterminated partial line (for "in progress" display), or null. */
     fun pendingText(): String? =
@@ -39,7 +43,7 @@ class SerialFrameDecoder(private val maxLineBytes: Int = DEFAULT_MAX_LINE_BYTES)
         for (i in pending.indices) raw[i] = pending[i]
         pending.clear()
         val end = if (raw.isNotEmpty() && raw[raw.size - 1] == CARRIAGE_RETURN) raw.size - 1 else raw.size
-        completed.add(raw.decodeToString(0, end))
+        completed.add(raw.copyOf(end))
     }
 
     companion object {

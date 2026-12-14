@@ -10,6 +10,7 @@ import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.home.HomeScreen
 import com.microide.feature.editor.lab.EditorLabScreen
 import com.microide.feature.usb.lab.UsbLabScreen
+import com.microide.feature.usb.monitor.SerialMonitorScreen
 
 /**
  * Root composable shared by Android and iOS. Minimal state-based routing until the navigation library
@@ -26,13 +27,15 @@ fun App() {
                     when (id) {
                         "editor" -> route = Route.EDITOR_LAB
                         "devices" -> route = Route.USB_LAB
+                        "serial" -> route = Route.SERIAL_MONITOR
                     }
                 },
             )
             Route.EDITOR_LAB -> EditorLabScreen(onBack = { route = Route.HOME }, darkTheme = dark)
             Route.USB_LAB -> UsbLabScreen(onBack = { route = Route.HOME })
+            Route.SERIAL_MONITOR -> SerialMonitorScreen(onBack = { route = Route.HOME })
         }
     }
 }
 
-private enum class Route { HOME, EDITOR_LAB, USB_LAB }
+private enum class Route { HOME, EDITOR_LAB, USB_LAB, SERIAL_MONITOR }

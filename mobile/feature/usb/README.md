@@ -38,3 +38,11 @@ iOS `UnsupportedUsbDeviceSource` qaytaradi (ADR-0001, Android-first).
 `CdcAcmSerialTransport`** (ESP32-S3 native USB + Uno R3, tashqi libsiz). Baholash va moslik matritsasi:
 [docs/notes/MI-121-serial.md](../../../docs/notes/MI-121-serial.md). Vendor chip'lar (CH340/CP210x/FTDI/PL2303)
 va real-hardware tasdig'i — follow-up.
+
+## MI-122 — Serial Monitor (`.../monitor`)
+
+`SerialMonitor` + `SerialLogBuffer` (bounded ring, drop-accounting/backpressure, pause, timestamp, ASCII/HEX,
+export) va `SerialMonitorScreen` (live RX/TX, baud chips, pause/resume/clear/export, TX input + line-ending).
+PoC `EchoLoopbackTransport` ustida ishlaydi — qurilmada to'liq sikl ko'rish mumkin; production real
+`CdcAcmSerialTransport`ga ulanadi (MI-121 hardware bosqichi). UI qotib qolmasligi `LazyColumn(reverseLayout)`
+va bounded buffer bilan ta'minlangan.
