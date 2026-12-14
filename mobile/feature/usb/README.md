@@ -46,3 +46,12 @@ export) va `SerialMonitorScreen` (live RX/TX, baud chips, pause/resume/clear/exp
 PoC `EchoLoopbackTransport` ustida ishlaydi — qurilmada to'liq sikl ko'rish mumkin; production real
 `CdcAcmSerialTransport`ga ulanadi (MI-121 hardware bosqichi). UI qotib qolmasligi `LazyColumn(reverseLayout)`
 va bounded buffer bilan ta'minlangan.
+
+## MI-123/124 — Firmware upload (`.../upload`)
+
+`FirmwareUploader` contract + `UploadProtocol`/`UploadOptions`/`UploadEvent`/`UploadResult` (progress/error/
+cancel modeli) + `UploaderRegistry` (board/protocol matching; unsupported aniq ko'rsatiladi) + `SlipCodec`
+(ESP SLIP framing). `ReferenceUploader` — protocol-neutral chunk-streaming reference; `EspSerialUploader` —
+haqiqiy Espressif bootloader state machine (`sync→flash_begin→flash_write*→flash_end`, XOR checksum, status
+check). UI faqat contract'ga bog'liq — konkret flashing kutubxonasiga emas. Testlar `FakeEspDevice`
+(bootloader emulyatori) ustida yuritiladi; real ESP32-S3 board tasdig'i MI-155'ga qoldirilgan.
