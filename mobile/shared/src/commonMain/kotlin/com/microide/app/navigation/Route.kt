@@ -6,4 +6,5 @@ sealed interface Route {
     data object EditorLab : Route
     data object UsbLab : Route
     data object SerialMonitor : Route
+    data object Build : Route
 }

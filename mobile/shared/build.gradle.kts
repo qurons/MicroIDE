@@ -26,6 +26,7 @@ kotlin {
             api(projects.core.common)
             implementation(projects.feature.editor)
             implementation(projects.feature.usb)
+            implementation(projects.feature.buildflow)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)

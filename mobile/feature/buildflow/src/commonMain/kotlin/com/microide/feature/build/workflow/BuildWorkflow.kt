@@ -1,0 +1,78 @@
+package com.microide.feature.build.workflow
+
+import com.microide.feature.build.api.BuildApi
+import com.microide.feature.build.api.BuildApiUnavailableException
+import com.microide.feature.usb.upload.EspSerialUploader
+import com.microide.feature.usb.upload.FirmwareArtifact
+import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.UploaderRegistry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Drives the mobile build workflow (MI-118): submit → poll status + stream logs → on success download the
+ * artifact and resolve a flashing plan through the MI-123 [UploaderRegistry]. States map to the UI
+ * (submitting/running/succeeded/failed/cancelled/offline).
+ *
+ * Depends only on the [BuildApi] port, so the HTTP transport (real backend) is swappable; the PoC uses
+ * [com.microide.feature.build.api.InMemoryBuildApi]. [delay] is injectable so tests run without wall-clock time.
+ */
+class BuildWorkflow(
+    private val api: BuildApi,
+    private val registry: UploaderRegistry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader())),
+    private val delay: suspend (Long) -> Unit = ::delay,
+    private val pollMs: Long = 500,
+    private val maxPolls: Int = 240,
+) {
+    private val _state = MutableStateFlow<BuildWorkflowState>(BuildWorkflowState.Idle)
+    val state: StateFlow<BuildWorkflowState> = _state.asStateFlow()
+
+    private var currentId: String? = null
+
+    suspend fun start(boardFqbn: String, sourceRef: String, idempotencyKey: String?) {
+        _state.value = BuildWorkflowState.Submitting
+        val created = try {
+            api.create(boardFqbn, sourceRef, idempotencyKey)
+        } catch (e: BuildApiUnavailableException) {
+            _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
+            return
+        }
+        currentId = created.id
+
+        var status = created
+        var logs = emptyList<String>()
+        var polls = 0
+        while (polls < maxPolls && !status.isTerminal) {
+            logs = api.logs(status.id).map { it.message }
+            _state.value = BuildWorkflowState.Running(status.id, logs)
+            delay(pollMs)
+            status = api.status(status.id)
+            polls++
+        }
+
+        when (status.status) {
+            "SUCCEEDED" -> succeed(boardFqbn, status.id)
+            "FAILED" -> _state.value = BuildWorkflowState.Failed(status.id, logs + listOfNotNull(status.error))
+            "CANCELLED" -> _state.value = BuildWorkflowState.Cancelled(status.id)
+            else -> _state.value = BuildWorkflowState.Failed(status.id, logs + "build did not finish in time")
+        }
+    }
+
+    suspend fun cancel() {
+        val id = currentId ?: return
+        api.cancel(id)
+        _state.value = BuildWorkflowState.Cancelled(id)
+    }
+
+    private suspend fun succeed(boardFqbn: String, buildId: String) {
+        val artifact = FirmwareArtifact(boardFqbn, "firmware.bin", api.downloadArtifact(buildId))
+        val plan = when (val resolution = registry.resolve(artifact)) {
+            is UploaderRegistry.Resolution.Supported -> "Flash via ${resolution.uploader.protocol.displayName}"
+            is UploaderRegistry.Resolution.UnsupportedProtocol -> "Unsupported protocol for $boardFqbn"
+            is UploaderRegistry.Resolution.NoUploaderForProtocol -> "No uploader for ${resolution.protocol.displayName}"
+        }
+        _state.value = BuildWorkflowState.Succeeded(buildId, artifact.sizeBytes, plan)
+    }
+}

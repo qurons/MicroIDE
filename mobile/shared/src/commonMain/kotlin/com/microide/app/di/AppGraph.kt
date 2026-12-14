@@ -4,6 +4,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.microide.core.common.logging.Logger
 import com.microide.core.common.logging.NoOpLogger
 import com.microide.core.common.time.EpochClock
+import com.microide.feature.build.api.InMemoryBuildApi
+import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.usb.monitor.SerialMonitor
 import com.microide.feature.usb.serial.EchoLoopbackTransport
 
@@ -24,6 +26,12 @@ class AppGraph(
      * production swaps in `CdcAcmSerialTransport` for the selected device once MI-121 hardware lands.
      */
     val serialMonitor: SerialMonitor by lazy { SerialMonitor(EchoLoopbackTransport(), clock) }
+
+    /**
+     * Mobile build workflow (MI-118). Uses the in-memory demo [InMemoryBuildApi] so the flow runs without a
+     * server; production injects a Ktor HTTP client against the MI-114 Build API.
+     */
+    val buildWorkflow: BuildWorkflow by lazy { BuildWorkflow(InMemoryBuildApi()) }
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> {

@@ -19,7 +19,7 @@ object Workspace {
         WorkspaceFeature("projects", "Projects", "Create, open and manage sketches", "EPIC 02", FeatureStatus.PLANNED),
         WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino editing (Editor Lab PoC)", "EPIC 03", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("files", "File Explorer", "Project files and folders", "EPIC 02", FeatureStatus.PLANNED),
-        WorkspaceFeature("build", "Build", "Cloud compilation and diagnostics", "EPIC 06", FeatureStatus.PLANNED),
+        WorkspaceFeature("build", "Build", "Cloud compilation and diagnostics (Build workflow PoC)", "EPIC 06", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("devices", "Devices", "Detect Arduino / ESP32 over USB (Discovery Lab PoC)", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("serial", "Serial Monitor", "RX/TX, baud rate, ASCII/HEX (Monitor Lab PoC)", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("upload", "Firmware Upload", "Flash firmware to the board", "EPIC 07", FeatureStatus.PLANNED),
