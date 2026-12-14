@@ -58,7 +58,7 @@ class BuildPipelineTest {
         ObjectStorage storage = new InMemoryObjectStorage();
         BuildService builds = new BuildService(new InMemoryBuildRepository(), storage);
         JobQueue queue = new InMemoryJobQueue();
-        BuildPipeline pipeline = new BuildPipeline(builds, queue, new ArduinoCliCompiler(cli), "worker-1");
+        BuildPipeline pipeline = new BuildPipeline(builds, queue, new ArduinoCliCompiler(cli), storage, "worker-1");
 
         try (EphemeralWorkspace ws = EphemeralWorkspace.create()) {
             Path sketch = ws.root().resolve("blink");
@@ -82,9 +82,10 @@ class BuildPipelineTest {
         String cli = arduinoCli();
         assumeTrue(cli != null && toolchainAvailable(cli), "arduino-cli / AVR core not available");
 
-        BuildService builds = new BuildService(new InMemoryBuildRepository(), new InMemoryObjectStorage());
+        ObjectStorage storage = new InMemoryObjectStorage();
+        BuildService builds = new BuildService(new InMemoryBuildRepository(), storage);
         JobQueue queue = new InMemoryJobQueue();
-        BuildPipeline pipeline = new BuildPipeline(builds, queue, new ArduinoCliCompiler(cli), "worker-1");
+        BuildPipeline pipeline = new BuildPipeline(builds, queue, new ArduinoCliCompiler(cli), storage, "worker-1");
 
         try (EphemeralWorkspace ws = EphemeralWorkspace.create()) {
             Path sketch = ws.root().resolve("broken");

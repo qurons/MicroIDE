@@ -7,20 +7,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Production {@link Compiler} that shells out to {@code arduino-cli compile} (MI-111/MI-116). In the real
+ * Production {@link Compiler} that shells out to {@code arduino-cli compile} (MI-111/MI-116/MI-117). In the real
  * deployment it runs inside the isolated build-worker container (MI-112: non-root, {@code --network none},
  * read-only, resource caps, timeout); the binary path is configurable so it can also run against a host
- * install. {@link #buildCommand} is pure and unit tested; the {@link Process} execution is exercised by the
- * MI-116 end-to-end build test (which requires arduino-cli + the target core installed).
+ * install. {@link #buildCommand} is pure and unit tested; the {@link Process} execution and {@link
+ * #detectToolchain} are exercised by the MI-116/MI-117 end-to-end tests (which require arduino-cli + the core).
  */
-public class ArduinoCliCompiler implements Compiler {
+public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
 
     private final String binary;
+    private final ObjectMapper json = new ObjectMapper();
 
     public ArduinoCliCompiler() {
         this("arduino-cli");
@@ -84,9 +88,66 @@ public class ArduinoCliCompiler implements Compiler {
     }
 
     private static Path findArtifact(Path dir) throws IOException {
+        List<Path> bins;
         try (Stream<Path> paths = Files.walk(dir)) {
-            return paths.filter(p -> p.toString().endsWith(".bin")).findFirst().orElse(null);
+            bins = paths.filter(p -> p.toString().endsWith(".bin")).sorted(Comparator.comparing(Path::toString)).toList();
         }
+        if (bins.isEmpty()) {
+            return null;
+        }
+        // Prefer the application image; skip auxiliary ESP32/AVR images (bootloader/partitions/boot_app0/merged).
+        return bins.stream()
+                .filter(p -> {
+                    String n = p.getFileName().toString();
+                    return !n.contains("bootloader") && !n.contains("partitions")
+                            && !n.contains("boot_app0") && !n.contains("merged");
+                })
+                .findFirst()
+                .orElse(bins.get(0));
+    }
+
+    @Override
+    public ToolchainInfo detectToolchain(String boardFqbn) {
+        String vendor = boardFqbn.split(":")[0];
+        String cliVersion = readJsonField(runJson("version"), "VersionString");
+        JsonNode platforms = runJson("core", "list").path("platforms");
+        String coreId = "unknown";
+        String coreVersion = "unknown";
+        if (platforms.isArray()) {
+            for (JsonNode platform : platforms) {
+                String id = platform.path("id").asString("");
+                if (id.startsWith(vendor + ":")) {
+                    coreId = id;
+                    coreVersion = platform.path("installed_version").asString("unknown");
+                    break;
+                }
+            }
+        }
+        return new ToolchainInfo(cliVersion == null ? "unknown" : cliVersion, coreId, coreVersion);
+    }
+
+    private JsonNode runJson(String... subcommand) {
+        List<String> cmd = new ArrayList<>(List.of(binary));
+        cmd.addAll(List.of(subcommand));
+        cmd.add("--format");
+        cmd.add("json");
+        try {
+            Process process = new ProcessBuilder(cmd).redirectErrorStream(false).start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (process.waitFor() != 0) {
+                return json.createObjectNode();
+            }
+            return json.readTree(output);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return json.createObjectNode();
+        }
+    }
+
+    private String readJsonField(JsonNode node, String field) {
+        return node.path(field).asString(null);
     }
 
     private static void deleteQuietly(Path dir) {
