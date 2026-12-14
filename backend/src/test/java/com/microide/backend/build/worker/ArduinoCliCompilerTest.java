@@ -10,7 +10,7 @@ class ArduinoCliCompilerTest {
 
     @Test
     void buildCommandTargetsFqbnAndOutputDir() {
-        List<String> cmd = ArduinoCliCompiler.buildCommand(
+        List<String> cmd = new ArduinoCliCompiler().buildCommand(
                 new Compiler.CompileRequest("esp32:esp32:esp32s3", "proj/main.ino"), "/tmp/out");
 
         assertEquals("arduino-cli", cmd.get(0));

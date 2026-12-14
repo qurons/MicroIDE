@@ -117,7 +117,7 @@ public class BuildService {
         return new ArtifactDto(id, stored.key(), stored.sizeBytes(), stored.sha256(), stored.expiresAt());
     }
 
-    private void appendLog(String id, String level, String message) {
+    public void appendLog(String id, String level, String message) {
         int seq = repository.logs(id).size();
         repository.appendLog(id, new BuildLog(seq, Instant.now(), level, message));
     }
