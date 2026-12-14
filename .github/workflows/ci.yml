@@ -74,3 +74,10 @@ jobs:
           grep -q '^USER 65534:65534' build-worker/Dockerfile
       - name: Build worker container image
         run: docker build -t microide-build-worker:ci-${{ github.sha }} build-worker
+      - name: Scan worker container image for Critical/High CVEs (MI-152 WKR-SEC-01)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: microide-build-worker:ci-${{ github.sha }}
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
