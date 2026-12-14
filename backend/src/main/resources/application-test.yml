@@ -2,3 +2,11 @@ logging:
   level:
     root: WARN
     com.microide: INFO
+
+# Web tests (MI-100/102) run without a database. DB integration tests re-enable these autoconfigurations
+# via @SpringBootTest(properties = "spring.autoconfigure.exclude=") plus a @ServiceConnection container.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration

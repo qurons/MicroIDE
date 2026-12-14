@@ -18,6 +18,7 @@ Oxirgi yangilanish: 2026-12-14. Status qoidalari: [TASK_BACKLOG.md §0.4](../TAS
 | MI-122 | Serial Monitor UI | PARTIAL | `feature/usb/monitor`: `SerialMonitor` + `SerialLogBuffer` (bounded ring, drop-accounting/backpressure, pause, timestamp, ASCII/HEX, export), `SerialMonitorScreen` (live RX/TX, baud chips, pause/resume/clear/export, TX input + line-ending), routing + Workspace kartasi. PoC `EchoLoopbackTransport` bilan ishlaydi (qurilmada ishlash uchun). Testlangan: buffer + monitor integration (two-way echo, pause-drop, clear, disconnect status). **Qolgan:** real `CdcAcmSerialTransport`ga ulanish + qurilmada uzluksiz log UI sinovi (MI-155) |
 | MI-012 | DI va navigation tanlovi | DONE | `shared/app/di`: manual `AppGraph` + `LocalAppGraph` (CompositionLocal); `shared/app/navigation`: typed `Route` + `Navigator` back-stack; `App()` startup graph + `NavHost`; `SerialMonitorScreen` endi monitor'ni DI orqali oladi; `MainActivity` Application loggeri bilan graph quradi. Qaror: Koin/Voyager emas — dependency-free, testlanadigan ([ADR-0009](adr/0009-di-and-navigation.md), Accepted). Testlangan: `NavigatorTest` (push/pop/replace/popToRoot/no-op), `AppGraphTest` (singleton/logger). Koin/Voyager upgrade triggerlari ADR'da |
 | MI-014 | Local database va preferences PoC | DONE | `core/db`: **SQLDelight 2.4.1** (Maven Central, KMP, KSP'siz). `project.sq` sxema + `migrations/1.sqm` (v1→v2 boardFqbn), `ProjectRepository` CRUD, `Preferences`/`InMemoryPreferences` abstraksiyasi. Platform driverlar: android-driver / native-driver(ios) / sqlite-driver(test). Qaror + Room KMP taqqoslash: [ADR-0010](adr/0010-mobile-local-database.md), Accepted. Testlangan (macOS, real JVM SQLite): CRUD 4 + migration 1 + preferences 2. **MI-021:** `expect/actual createDatabase()`, domain mapping, file-backed preferences |
+| MI-101 | PostgreSQL integration | DONE | Backend: `spring-boot-starter-data-jdbc` + `spring-boot-starter-flyway` + `flyway-database-postgresql` + postgresql driver + Testcontainers. `V1__baseline.sql` (project jadvali), datasource/flyway config (local env-driven), `application-test.yml`da DB autoconfig exclude (web testlar DB'siz). `DatabaseMigrationTest` real **PostgreSQL 17** konteynerida Flyway baseline + project CRUD tekshiradi. Migration policy: [notes/MI-101-database.md](notes/MI-101-database.md). Backend **13/13 test** (macOS, Docker). Docker Hub registry'ga chiqish yo'q → `ryuk.disabled=true` + lokal `postgres:17-alpine` |
 
 ## Oxirgi tekshiruv natijalari (2026-12-13, Windows 11)
 
@@ -34,12 +35,13 @@ iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 | Buyruq | Natija |
 |---|---|
 | `mobile: ./gradlew :core:common:testAndroidHostTest :core:db:testAndroidHostTest :shared:testAndroidHostTest :feature:editor:testAndroidHostTest :feature:usb:testAndroidHostTest :androidApp:assembleDebug` | BUILD SUCCESSFUL, **105/105 test** (core/common 21, core/db 5, shared 11, editor 22, usb 46), debug APK |
+| `backend: ./gradlew test` (Docker RUNNING) | BUILD SUCCESSFUL, **13/13 test** — ApiFoundation 8 + CorrelationIds 3 + **DatabaseMigration 2** (real PostgreSQL 17 container, `-Xlint:all -Werror`) |
 
 MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. MI-122 monitor qatlami (SerialLogBuffer backpressure/pause/export/timestamp, SerialMonitor two-way echo + pause-drop + clear + disconnect status) unit-testlangan. MI-012 DI/navigation (`NavigatorTest`, `AppGraphTest`) unit-testlangan. MI-014 SQLDelight `core/db` CRUD + migration + preferences real JVM SQLite host-test'da o'tdi. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
 
 ## Keyingi qadamlar (TASK_BACKLOG §15 tartibida)
 
 1. **MI-031** — editor integration (Sora, MI-022 ga ham bog'liq): avval real qurilmada benchmark + IME tekshiruvi.
-2. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker): MI-014 endi lokal DB tanlovini ochdi.
-3. **MI-101** — PostgreSQL + Flyway + Testcontainers.
-4. **MI-123** — Firmware uploader abstraction (MI-121 transporti ustiga; MI-118 build natijasi bilan bog'lanadi).
+2. **MI-020/021** — `SPEC-PROJ-001` APPROVED bo'lgach (hozir DRAFT; PROJ-OQ-001 blocker): MI-014 lokal DB + MI-101 backend Postgres tayyor.
+3. **MI-123** — Firmware uploader abstraction (MI-121 transporti ustiga; MI-118 build natijasi bilan bog'lanadi).
+4. **MI-104** — Object storage adapter (S3 abstraksiyasi; Testcontainers/MinIO pattern MI-101 bilan tayyor).
