@@ -26,3 +26,11 @@ adb logcat -s MicroIDE-Bench:I                      # yoki: files/editor-bench.m
 ```
 
 Debug build'da o'lchamang — Compose debug rejimida bir necha baravar sekin.
+
+## MI-031 — editor integration (`.../integration`)
+
+`EditorFileBinding` — MI-030 `CodeEditorController` ↔ MI-022 `ProjectFileStore` bog'lanishi: open (setDocument
++ saved baseline), `onEditorChanged` (dirty = currentText != saved), `save`/`saveAs` (store orqali, faqat
+muvaffaqiyatda dirty tozalanadi), `release()` (lifecycle). `ProjectEditorScreen` engine + binding + Save +
+dirty indicator + DisposableEffect release. Testlar `FakeEditorController` + `InMemoryProjectFileStore` bilan
+(screen rotate/recreate state va real Sora AndroidView device tasdig'i MI-155'ga qoldirilgan).
