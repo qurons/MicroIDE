@@ -29,6 +29,7 @@ kotlin {
             implementation(projects.feature.buildflow)
             implementation(projects.feature.sync)
             implementation(projects.feature.files)
+            implementation(projects.feature.catalog)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)

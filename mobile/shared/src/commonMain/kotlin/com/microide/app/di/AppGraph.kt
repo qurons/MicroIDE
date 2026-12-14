@@ -6,6 +6,9 @@ import com.microide.core.common.logging.NoOpLogger
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.workflow.BuildWorkflow
+import com.microide.feature.catalog.BoardRepository
+import com.microide.feature.catalog.DemoBoardApi
+import com.microide.feature.catalog.InMemoryBoardCache
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.usb.monitor.SerialMonitor
@@ -37,6 +40,13 @@ class AppGraph(
 
     /** Project file store (MI-022). In-memory for the PoC; real app-private/SAF storage lands with MI-021. */
     val fileStore: ProjectFileStore by lazy { InMemoryProjectFileStore() }
+
+    /**
+     * Board catalog (MI-042). Backed by [DemoBoardApi] (seeded like the MI-040/MI-041 backend) with an
+     * in-memory cache for the offline fallback; production injects a Ktor client against `/api/v1/boards`
+     * and a SQLDelight-backed [com.microide.feature.catalog.BoardCache].
+     */
+    val boardRepository: BoardRepository by lazy { BoardRepository(DemoBoardApi(), InMemoryBoardCache()) }
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> {
