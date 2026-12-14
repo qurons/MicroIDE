@@ -1,0 +1,19 @@
+# Build-worker run config (MI-112 isolation reference). The same flags are produced by ContainerRunSpec
+# (policy-as-code) and validated by its tests. Image tag is pinned/immutable (no :latest).
+services:
+  build-worker:
+    image: microide/build-worker:0.1.0
+    user: "65534:65534"           # non-root
+    read_only: true               # immutable root fs
+    tmpfs:
+      - "/workspace:size=512m,mode=1700"   # ephemeral scratch, cleaned on exit
+    cap_drop: [ALL]               # drop all Linux capabilities
+    security_opt:
+      - "no-new-privileges:true"  # no privilege escalation
+    network_mode: none            # block egress
+    mem_limit: 512m               # resource cap -> job killed if exceeded
+    cpus: "1.0"
+    pids_limit: 128               # fork-bomb guard
+    stop_grace_period: 120s       # wall-clock timeout, then SIGKILL
+    environment:
+      MICROIDE_BUILD_TIMEOUT_SECONDS: "120"

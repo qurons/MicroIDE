@@ -1,0 +1,24 @@
+# MicroIDE build worker — isolated arduino-cli compiler (MI-111/MI-112, ADR-0004).
+# Base image pinned to a specific tag (immutable); never :latest.
+FROM debian:bookworm-slim
+
+# Pinned toolchain version — bump deliberately + rebuild, never "latest" (MI-103/MI-155 release gate).
+ENV ARDUINO_CLI_VERSION=1.2.0 \
+    DEBIAN_FRONTEND=noninteractive
+
+# Non-root build user with a fixed uid/gid (nobody). The container also runs with --user 65534:65534,
+# --read-only, --cap-drop ALL, --security-opt no-new-privileges and --network none (see ContainerRunSpec
+# + docs/notes/MI-112-isolation.md) so an untrusted build cannot touch host secrets, filesystem or network.
+RUN groupadd --gid 65534 build \
+ && useradd --uid 65534 --gid 65534 --no-create-home --shell /usr/sbin/nologin build
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# arduino-cli ${ARDUINO_CLI_VERSION} is installed here (pinned) in the full build; omitted to keep this PoC
+# free of a network fetch (the environment has no registry egress). See docs/notes/MI-111-worker.md.
+
+WORKDIR /workspace
+USER 65534:65534
+ENTRYPOINT ["worker"]
