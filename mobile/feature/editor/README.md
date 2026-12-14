@@ -34,3 +34,10 @@ Debug build'da o'lchamang — Compose debug rejimida bir necha baravar sekin.
 muvaffaqiyatda dirty tozalanadi), `release()` (lifecycle). `ProjectEditorScreen` engine + binding + Save +
 dirty indicator + DisposableEffect release. Testlar `FakeEditorController` + `InMemoryProjectFileStore` bilan
 (screen rotate/recreate state va real Sora AndroidView device tasdig'i MI-155'ga qoldirilgan).
+
+## MI-032 — editor essentials (`.../essentials`)
+
+Sof, testlanadigan tahrirlovchi funksiyalari: `LineIndex` (line numbers / offset↔line-col),
+`AutoIndent` (leading + `{`→indent), `FindReplace` (findAll/replaceFirst/replaceAll), `BracketMatcher`
+(depth-count matching), `Tabs` (tab-stop expansion). Undo/redo MI-030 `EditHistory`da. Bular
+`CodeEditorController`ga UI darajasida ulanadi (gutter/keypress); keyboard/IME va device tasdig'i MI-155.
