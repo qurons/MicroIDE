@@ -120,8 +120,9 @@ private fun DeviceCard(device: UsbDeviceDescriptor, onGrant: (UsbDeviceDescripto
                 Text("Likely board: ${board.board}", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "Interfaces: ${device.interfaces.joinToString { "cls=0x%02X".format(it.classCode) }
-                    .ifEmpty { "none" }}",
+                "Interfaces: ${device.interfaces.joinToString {
+                    "cls=0x" + it.classCode.and(0xFF).toString(16).uppercase().padStart(2, '0')
+                }.ifEmpty { "none" }}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

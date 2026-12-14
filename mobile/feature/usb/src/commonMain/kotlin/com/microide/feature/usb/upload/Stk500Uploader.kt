@@ -103,11 +103,13 @@ class Stk500Uploader : FirmwareUploader {
         transport.write(byteArrayOf(opcode.toByte()) + payload)
         val inSync = reader.readByte()
         if (inSync != STK_INSYNC) {
-            throw StkException(AppError.Device(DeviceKind.IO, "bootloader out of sync (0x%02X)".format(inSync)))
+            val hex = inSync.and(0xFF).toString(16).uppercase().padStart(2, '0')
+            throw StkException(AppError.Device(DeviceKind.IO, "bootloader out of sync (0x$hex)"))
         }
         val status = reader.readByte()
         if (status != STK_OK) {
-            throw StkException(AppError.Device(DeviceKind.IO, "bootloader status 0x%02X".format(status)))
+            val hex = status.and(0xFF).toString(16).uppercase().padStart(2, '0')
+            throw StkException(AppError.Device(DeviceKind.IO, "bootloader status 0x$hex"))
         }
     }
 

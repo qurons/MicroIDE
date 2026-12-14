@@ -62,7 +62,8 @@ class SerialLogBuffer(
         val m = (secondsOfDay % 3600) / 60
         val s = secondsOfDay % 60
         val ms = millis % 1000
-        return "%02d:%02d:%02d.%03d".format(h, m, s, ms)
+        return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:" +
+            "${s.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}"
     }
 
     companion object {
