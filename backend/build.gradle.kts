@@ -26,6 +26,10 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    // MI-104-full: real S3/MinIO object storage via AWS SDK v2 (BOM pins the s3 module version).
+    implementation(platform(libs.aws.sdk.bom))
+    implementation(libs.aws.sdk.s3)
+
     testImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     // MI-101: integration test against a real PostgreSQL container.

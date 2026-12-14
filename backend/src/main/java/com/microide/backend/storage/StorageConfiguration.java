@@ -1,18 +1,78 @@
 package com.microide.backend.storage;
 
+import java.net.URI;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
 /**
- * Wires the {@link ObjectStorage} port (MI-104). The PoC registers the in-memory reference implementation;
- * production swaps in an S3-compatible adapter (AWS SDK v2) behind the same interface once a MinIO/S3
- * backend is available in CI (docs/notes/MI-104-object-storage.md).
+ * Wires the {@link ObjectStorage} port (MI-104 / MI-104-full). Default: the in-memory reference (used by the
+ * datasource-less test profile). When {@code microide.storage.s3.enabled=true} an S3-compatible backend
+ * (AWS S3 / MinIO) is wired via AWS SDK v2 behind the same interface.
+ *
+ * <p>Config keys (all under {@code microide.storage}): {@code s3.enabled}, {@code s3.endpoint} (omit for real
+ * AWS; set for MinIO), {@code s3.region}, {@code s3.bucket}, {@code s3.access-key}, {@code s3.secret-key},
+ * {@code s3.path-style} (true for MinIO). Presign TTL: {@code s3.presign-ttl} (ISO-8601 duration).
  */
 @Configuration
 public class StorageConfiguration {
 
     @Bean
-    ObjectStorage objectStorage() {
+    @ConditionalOnProperty(name = "microide.storage.s3.enabled", havingValue = "false", matchIfMissing = true)
+    ObjectStorage inMemoryObjectStorage() {
         return new InMemoryObjectStorage();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "microide.storage.s3.enabled", havingValue = "true")
+    S3Client s3Client(@Value("${microide.storage.s3.endpoint:}") String endpoint,
+            @Value("${microide.storage.s3.region:us-east-1}") String region,
+            @Value("${microide.storage.s3.access-key}") String accessKey,
+            @Value("${microide.storage.s3.secret-key}") String secretKey,
+            @Value("${microide.storage.s3.path-style:true}") boolean pathStyle) {
+        StaticCredentialsProvider creds =
+                StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
+        S3ClientBuilder builder = S3Client.builder()
+                .region(Region.of(region))
+                .credentialsProvider(creds)
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build());
+        if (!endpoint.isBlank()) {
+            builder.endpointOverride(URI.create(endpoint));
+        }
+        return builder.build();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "microide.storage.s3.enabled", havingValue = "true")
+    S3Presigner s3Presigner(@Value("${microide.storage.s3.endpoint:}") String endpoint,
+            @Value("${microide.storage.s3.region:us-east-1}") String region,
+            @Value("${microide.storage.s3.access-key}") String accessKey,
+            @Value("${microide.storage.s3.secret-key}") String secretKey) {
+        StaticCredentialsProvider creds =
+                StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
+        S3Presigner.Builder builder = S3Presigner.builder()
+                .region(Region.of(region))
+                .credentialsProvider(creds);
+        if (!endpoint.isBlank()) {
+            builder.endpointOverride(URI.create(endpoint));
+        }
+        return builder.build();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "microide.storage.s3.enabled", havingValue = "true")
+    ObjectStorage s3ObjectStorage(S3Client s3Client, S3Presigner s3Presigner,
+            @Value("${microide.storage.s3.bucket:microide}") String bucket) {
+        return new S3ObjectStorageAdapter(s3Client, s3Presigner, bucket);
     }
 }

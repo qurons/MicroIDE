@@ -1,7 +1,8 @@
 # MI-104 — Object storage adapter (PoC & S3 seam)
 
-**Sana:** 2026-12-14 · **Status:** PARTIAL (abstraction + testlangan in-memory reference; real S3/MinIO
-integration CI'ga qoldirildi) · ADR-0007 (object storage qismi)
+**Sana:** 2026-12-14 · **Status:** PARTIAL (abstraction + testlangan in-memory reference + real S3/MinIO
+adapter (AWS SDK v2) + mobil Ktor client; jonli MinIO round-trip image/egress bo'lsa `-Dmicroide.it.s3=true`) ·
+ADR-0007 (object storage qismi)
 
 ## Maqsad
 
@@ -47,3 +48,32 @@ bogus; retention purge.
 
 - `S3ObjectStorageAdapter` + Testcontainers `MinIOContainer` integration testi (image/egress bor muhitda).
 - MI-114 build API artifact upload/download shu adapter ustida quriladi; MI-140 project source objects.
+
+## MI-104-full (2026-12-14) — real adapter + Ktor client
+
+**Backend — `S3ObjectStorageAdapter` (AWS SDK v2 2.60.4, BOM-pinned, `software.amazon.awssdk:s3`):**
+`ObjectStorage`'ning to'liq S3/MinIO impl. Semantika `InMemoryObjectStorage` bilan bir xil:
+- `ownerId/key` path-style kalit → begona owner `NOT_FOUND` (existence sizmaydi).
+- put oldidan expected-checksum solishtirish → `CHECKSUM_MISMATCH`; `mi-sha256` metadata'da saqlanadi,
+  get'da qayta tekshiriladi (integrity).
+- `S3Presigner` bilan **haqiqiy SigV4 presigned GET URL** — token = URL; `getWithToken` `X-Amz-Date` +
+  `X-Amz-Expires` dan muddatni parse qilib, muddat o'tsa `EXPIRED`, aks holda URL'ni GET qiladi (stateless).
+- retention = `mi-expires-at` meta; `purgeExpired` `listObjectsV2` sweep bilan eskirganlarni o'chiradi.
+- `StorageConfiguration`: default `InMemoryObjectStorage`; `microide.storage.s3.enabled=true` bo'lsa
+  S3 (endpoint/region/bucket/access-key/secret-key/path-style) wiring.
+
+**Testlangan (8, `S3ObjectStorageAdapterTest`):** JDK `com.sun.net.httpserver.HttpServer` S3-stub orqali —
+**haqiqiy AWS SDK SigV4 request'lar** (chunkedEncodingEnabled(false) bilan raw payload) yuboriladi va response
+mapping tekshiriladi: put/get roundtrip+integrity, checksum-mismatch, cross-owner→NOT_FOUND, traversal,
+stat(size/sha), presign→SigV4 URL + redeem, expired→EXPIRED, delete. Docker shart emas (macOS'da ishlaydi).
+
+**Jonli MinIO (`S3ObjectStorageMinioIT`, Testcontainers `minio/minio:latest`):** yozilgan, lekin bu mashinada
+Docker Hub unreachable va image lokal'da yo'q → `@EnabledIfSystemProperty(microide.it.s3=true)` bilan
+o'chirilgan (suite yashil). Image `docker pull`/`docker load` qilingach `-Dmicroide.it.s3=true` bilan ishlaydi.
+
+**Mobil — `KtorProjectApi` (feature/sync, ktor-client 3.1.1):** MI-141 `ProjectApi` portini MI-140
+`/api/v1/projects` REST API'siga ulaydi (Bearer token, `list` = projects + har biri uchun source, `push` =
+create + source upload; transport/HTTP xato → `SyncUnavailableException`). Testlangan (4, MockEngine): list
+mapping, push create+upload oqimi, server-error→offline, Bearer header. **PoC caveat:** backend UUID id
+beradi (`push` server-id qaytaradi) va monotonic version ustuni yo'q (`version` = `updatedAt` hash proxy) →
+to'liq MI-141 transporti uchun client-id↔server-id mapping + backend version ustuni kerak.
