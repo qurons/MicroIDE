@@ -129,7 +129,7 @@ class ProjectSourceS3IT {
         @Override
         public Project create(UUID id, String ownerId, String name, String boardFqbn) {
             Instant now = Instant.now();
-            Project p = new Project(id, ownerId, name, boardFqbn, null, null, now, now);
+            Project p = new Project(id, ownerId, name, boardFqbn, null, null, 1L, now, now);
             rows.put(id, p);
             return p;
         }
@@ -148,14 +148,14 @@ class ProjectSourceS3IT {
         public void update(UUID id, String name, String boardFqbn) {
             Project p = rows.get(id);
             rows.put(id, new Project(p.id(), p.ownerId(), name, boardFqbn, p.sourceSha256(), p.sourceObjectKey(),
-                    p.createdAt(), Instant.now()));
+                    p.version() + 1, p.createdAt(), Instant.now()));
         }
 
         @Override
         public void updateSource(UUID id, String sha256, String objectKey) {
             Project p = rows.get(id);
             rows.put(id, new Project(p.id(), p.ownerId(), p.name(), p.boardFqbn(), sha256, objectKey,
-                    p.createdAt(), Instant.now()));
+                    p.version() + 1, p.createdAt(), Instant.now()));
         }
 
         @Override

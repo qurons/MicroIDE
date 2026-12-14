@@ -1,12 +1,22 @@
 package com.microide.backend.build;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 
+import com.microide.backend.auth.AuthFilter;
+import com.microide.backend.auth.Role;
+import com.microide.backend.auth.TokenService;
+import com.microide.backend.storage.Checksums;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,15 +28,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-/** MI-114: build REST API — create/get/cancel/logs/artifact, idempotency and ownership checks. */
+/** MI-114 / MI-115 / MI-103: build REST API — JWT auth, create/get/cancel/logs/SSE/artifact download, idempotency and ownership checks. */
 @SpringBootTest
 class BuildApiTest {
-
-    private static final String USER = "X-Microide-User";
 
     @Autowired
     private WebApplicationContext context;
@@ -35,20 +39,27 @@ class BuildApiTest {
     private BuildService service;
 
     @Autowired
+    private TokenService tokens;
+
+    @Autowired
     private ObjectMapper json;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(context.getBean(AuthFilter.class)).build();
+    }
+
+    private String bearer(String user) {
+        return "Bearer " + tokens.issue(user, Set.of(Role.USER)).accessToken();
     }
 
     private String create(String user, String idempotencyKey) throws Exception {
         String body = json.writeValueAsString(new CreateBuildRequest("esp32:esp32:esp32s3", "proj-1/main.ino"));
         return mvc.perform(post("/api/v1/builds")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header(USER, user)
+                        .header("Authorization", bearer(user))
                         .header("Idempotency-Key", idempotencyKey)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -63,9 +74,18 @@ class BuildApiTest {
     }
 
     @Test
+    void unauthenticatedRequestsAreRejected() throws Exception {
+        String body = json.writeValueAsString(new CreateBuildRequest("esp32:esp32:esp32s3", "proj-1/main.ino"));
+        mvc.perform(post("/api/v1/builds").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/builds/some-id"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void getReturnsStatus() throws Exception {
         String id = idOf(create("alice", "k-get"));
-        mvc.perform(get("/api/v1/builds/" + id).header(USER, "alice"))
+        mvc.perform(get("/api/v1/builds/" + id).header("Authorization", bearer("alice")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.status").value("QUEUED"));
@@ -74,7 +94,7 @@ class BuildApiTest {
     @Test
     void cancelTransitionsToCancelled() throws Exception {
         String id = idOf(create("alice", "k-cancel"));
-        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header(USER, "alice"))
+        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header("Authorization", bearer("alice")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
     }
@@ -89,7 +109,7 @@ class BuildApiTest {
     @Test
     void otherUserCannotAccessBuild() throws Exception {
         String id = idOf(create("alice", "k-owner"));
-        mvc.perform(get("/api/v1/builds/" + id).header(USER, "bob"))
+        mvc.perform(get("/api/v1/builds/" + id).header("Authorization", bearer("bob")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.type").value("urn:microide:problem:build.not_found"));
     }
@@ -97,27 +117,41 @@ class BuildApiTest {
     @Test
     void logsStreamQueuedEvent() throws Exception {
         String id = idOf(create("alice", "k-logs"));
-        mvc.perform(get("/api/v1/builds/" + id + "/logs").header(USER, "alice"))
+        mvc.perform(get("/api/v1/builds/" + id + "/logs").header("Authorization", bearer("alice")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].message").value("build queued"));
     }
 
     @Test
-    void artifactAvailableAfterSuccess() throws Exception {
+    void artifactMetadataAndBinaryDownloadAvailableAfterSuccess() throws Exception {
         String id = idOf(create("alice", "k-artifact"));
+        byte[] firmware = "firmware".getBytes(StandardCharsets.UTF_8);
         service.start(id);
-        service.succeed(id, "firmware".getBytes(StandardCharsets.UTF_8));
-        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header(USER, "alice"))
+        service.succeed(id, firmware);
+
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header("Authorization", bearer("alice")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.buildId").value(id))
                 .andExpect(jsonPath("$.sizeBytes").value(8))
-                .andExpect(jsonPath("$.sha256").isNotEmpty());
+                .andExpect(jsonPath("$.sha256").value(Checksums.sha256Hex(firmware)));
+
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact/download").header("Authorization", bearer("alice")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM))
+                .andExpect(header().string("X-Checksum-Sha256", Checksums.sha256Hex(firmware)))
+                .andExpect(content().bytes(firmware));
+
+        // Cross-owner cannot download firmware (no existence leak -> 404)
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact/download").header("Authorization", bearer("bob")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     void artifactMissingBeforeSuccess() throws Exception {
         String id = idOf(create("alice", "k-noart"));
-        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header(USER, "alice"))
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header("Authorization", bearer("alice")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact/download").header("Authorization", bearer("alice")))
                 .andExpect(status().isNotFound());
     }
 
@@ -126,7 +160,7 @@ class BuildApiTest {
         String id = idOf(create("alice", "k-terminal"));
         service.start(id);
         service.succeed(id, "x".getBytes(StandardCharsets.UTF_8));
-        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header(USER, "alice"))
+        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header("Authorization", bearer("alice")))
                 .andExpect(status().isConflict());
     }
 
@@ -134,7 +168,7 @@ class BuildApiTest {
     void createRejectsBlankBoard() throws Exception {
         mvc.perform(post("/api/v1/builds")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header(USER, "alice")
+                        .header("Authorization", bearer("alice"))
                         .content(json.writeValueAsString(new CreateBuildRequest("", "proj-1/main.ino"))))
                 .andExpect(status().isBadRequest());
     }
@@ -146,7 +180,7 @@ class BuildApiTest {
         service.appendLog(id, "INFO", "linking");   // seq 2
 
         MvcResult result = mvc.perform(get("/api/v1/builds/" + id + "/logs/stream")
-                        .header(USER, "alice")
+                        .header("Authorization", bearer("alice"))
                         .header("Last-Event-ID", "0")
                         .accept(MediaType.TEXT_EVENT_STREAM))
                 .andReturn();

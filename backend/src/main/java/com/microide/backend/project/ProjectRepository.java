@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 /**
- * JdbcTemplate-backed project persistence (MI-140) over the Flyway-managed {@code project} table (V1 + V2).
+ * JdbcTemplate-backed project persistence (MI-140) over the Flyway-managed {@code project} table (V1–V3).
  * A plain class (not a stereotype bean) so it is only wired when the datasource is present — see
  * {@link ProjectConfiguration}.
  */
@@ -30,14 +30,16 @@ public class ProjectRepository {
             rs.getString("board_fqbn"),
             rs.getString("source_sha256"),
             rs.getString("source_object_key"),
+            rs.getLong("version"),
             toInstant(rs.getTimestamp("created_at")),
             toInstant(rs.getTimestamp("updated_at")));
 
     public Project create(UUID id, String ownerId, String name, String boardFqbn) {
         Instant now = Instant.now();
-        jdbc.update("INSERT INTO project (id, owner_id, name, board_fqbn, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+        jdbc.update(
+                "INSERT INTO project (id, owner_id, name, board_fqbn, version, created_at, updated_at) VALUES (?,?,?,?,1,?,?)",
                 id, ownerId, name, boardFqbn, Timestamp.from(now), Timestamp.from(now));
-        return new Project(id, ownerId, name, boardFqbn, null, null, now, now);
+        return new Project(id, ownerId, name, boardFqbn, null, null, 1L, now, now);
     }
 
     public Optional<Project> find(UUID id) {
@@ -49,12 +51,13 @@ public class ProjectRepository {
     }
 
     public void update(UUID id, String name, String boardFqbn) {
-        jdbc.update("UPDATE project SET name = ?, board_fqbn = ?, updated_at = ? WHERE id = ?",
+        jdbc.update("UPDATE project SET name = ?, board_fqbn = ?, version = version + 1, updated_at = ? WHERE id = ?",
                 name, boardFqbn, Timestamp.from(Instant.now()), id);
     }
 
     public void updateSource(UUID id, String sha256, String objectKey) {
-        jdbc.update("UPDATE project SET source_sha256 = ?, source_object_key = ?, updated_at = ? WHERE id = ?",
+        jdbc.update(
+                "UPDATE project SET source_sha256 = ?, source_object_key = ?, version = version + 1, updated_at = ? WHERE id = ?",
                 sha256, objectKey, Timestamp.from(Instant.now()), id);
     }
 

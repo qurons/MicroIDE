@@ -117,6 +117,21 @@ public class BuildService {
         return new ArtifactDto(id, stored.key(), stored.sizeBytes(), stored.sha256(), stored.expiresAt());
     }
 
+    /** Downloads the compiled firmware binary + SHA-256 checksum for an owned succeeded build (MI-114/MI-118). */
+    public ArtifactContent downloadArtifact(String ownerId, String id) {
+        BuildJob job = requireOwned(ownerId, id);
+        if (job.status() != BuildStatus.SUCCEEDED || job.artifactObjectId() == null) {
+            throw new BuildException(NOT_FOUND, "no artifact for this build");
+        }
+        String key = artifactKey(id);
+        StoredObject meta = storage.stat(job.ownerId(), key);
+        byte[] bytes = storage.get(job.ownerId(), key);
+        return new ArtifactContent(bytes, meta.sha256());
+    }
+
+    public record ArtifactContent(byte[] bytes, String sha256) {
+    }
+
     public void appendLog(String id, String level, String message) {
         repository.appendLog(id, level, message);
     }

@@ -20,7 +20,7 @@ import java.util.List;
 public class AuthFilter implements Filter {
 
     public static final String PRINCIPAL_ATTR = "microide.principal";
-    private static final List<String> PROTECTED_PREFIXES = List.of("/api/v1/auth/me", "/api/v1/projects");
+    private static final List<String> PROTECTED_PREFIXES = List.of("/api/v1/auth/me", "/api/v1/projects", "/api/v1/builds");
 
     private final TokenService tokens;
 

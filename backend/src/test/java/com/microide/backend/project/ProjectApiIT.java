@@ -67,6 +67,7 @@ class ProjectApiIT {
                         .content("{\"name\":\"Blink\",\"boardFqbn\":\"arduino:avr:uno\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.ownerId").value("alice"))
+                .andExpect(jsonPath("$.version").value(1))
                 .andReturn();
         String id = json.readTree(created.getResponse().getContentAsString()).get("id").asString();
 
@@ -94,7 +95,8 @@ class ProjectApiIT {
                         .header("X-Checksum-Sha256", sha)
                         .content(archive))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sourceSha256").value(sha));
+                .andExpect(jsonPath("$.sourceSha256").value(sha))
+                .andExpect(jsonPath("$.version").value(2));
 
         // download round-trips the bytes
         mvc.perform(get("/api/v1/projects/" + id + "/source").header("Authorization", bearer("alice")))
@@ -115,7 +117,8 @@ class ProjectApiIT {
                         .header("Authorization", bearer("alice"))
                         .content("{\"name\":\"Blink2\",\"boardFqbn\":\"esp32:esp32:esp32s3\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Blink2"));
+                .andExpect(jsonPath("$.name").value("Blink2"))
+                .andExpect(jsonPath("$.version").value(3));
         mvc.perform(delete("/api/v1/projects/" + id).header("Authorization", bearer("alice")))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/projects/" + id).header("Authorization", bearer("alice")))

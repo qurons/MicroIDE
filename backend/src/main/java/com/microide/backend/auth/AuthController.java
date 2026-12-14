@@ -1,10 +1,13 @@
 package com.microide.backend.auth;
 
+import com.microide.backend.audit.AuditEvent;
+import com.microide.backend.audit.AuditLogger;
 import com.microide.backend.shared.web.ApiPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,9 +35,16 @@ class AuthController {
     }
 
     private final TokenService tokens;
+    private final AuditLogger audit;
 
     AuthController(TokenService tokens) {
+        this(tokens, new AuditLogger());
+    }
+
+    @Autowired
+    AuthController(TokenService tokens, AuditLogger audit) {
         this.tokens = tokens;
+        this.audit = audit;
     }
 
     @PostMapping("/token")
@@ -45,17 +55,22 @@ class AuthController {
         } else {
             roles.add(Role.USER);
         }
-        return tokens.issue(request.userId(), roles);
+        TokenPair issued = tokens.issue(request.userId(), roles);
+        audit.record(request.userId(), "auth.token.issue", "session", request.userId(), AuditEvent.AuditOutcome.SUCCESS);
+        return issued;
     }
 
     @PostMapping("/refresh")
     TokenPair refresh(@RequestBody TokenRequest request) {
-        return tokens.refresh(request.refreshToken());
+        TokenPair refreshed = tokens.refresh(request.refreshToken());
+        audit.record("token-holder", "auth.token.refresh", "session", "-", AuditEvent.AuditOutcome.SUCCESS);
+        return refreshed;
     }
 
     @PostMapping("/revoke")
     ResponseEntity<Void> revoke(@RequestBody TokenRequest request) {
         tokens.revoke(request.refreshToken());
+        audit.record("token-holder", "auth.token.revoke", "session", "-", AuditEvent.AuditOutcome.SUCCESS);
         return ResponseEntity.noContent().build();
     }
 

@@ -48,10 +48,11 @@ class DatabaseMigrationTest {
                 UUID.randomUUID(), owner, "Blink", "arduino:avr:uno");
 
         List<Map<String, Object>> rows =
-                jdbc.queryForList("SELECT name, board_fqbn FROM project WHERE owner_id = ?", owner);
+                jdbc.queryForList("SELECT name, board_fqbn, version FROM project WHERE owner_id = ?", owner);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).get("name")).isEqualTo("Blink");
         assertThat(rows.get(0).get("board_fqbn")).isEqualTo("arduino:avr:uno");
+        assertThat(rows.get(0).get("version")).isEqualTo(1L);
     }
 }
