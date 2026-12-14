@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: MicroIDE Board Catalog API
+  version: "1.0"
+  description: >
+    Board catalog (MI-041). Contract for /api/v1/boards and /api/v1/packages. Auto-generation via
+    springdoc is deferred (springdoc 3.3.0 pulls a conflicting micrometer/opentelemetry observation
+    stack on Spring Boot 4.1.3); this file is the authoritative contract until MI-102 OpenAPI generation.
+servers:
+  - url: /api/v1
+paths:
+  /boards:
+    get:
+      summary: List boards with search and pagination
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: Paged board list
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PagedBoardDefinition" }
+        "400":
+          description: Invalid pagination
+          content:
+            application/problem+json: { schema: { $ref: "#/components/schemas/ProblemDetail" } }
+  /boards/{fqbn}:
+    get:
+      summary: Board detail
+      parameters:
+        - { name: fqbn, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Board definition
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/BoardDefinition" } }
+        "404":
+          description: Not found
+          content:
+            application/problem+json: { schema: { $ref: "#/components/schemas/ProblemDetail" } }
+  /boards/{fqbn}/packages:
+    get:
+      summary: Platform package for a board
+      parameters:
+        - { name: fqbn, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Package versions
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PlatformPackage" } }
+  /packages:
+    get:
+      summary: All platform packages
+      responses:
+        "200":
+          description: Packages
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PlatformPackage" } }
+components:
+  schemas:
+    PlatformPackage:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        maintainer: { type: string }
+        version: { type: string }
+        homepage: { type: string }
+    BoardDefinition:
+      type: object
+      properties:
+        fqbn: { type: string }
+        name: { type: string }
+        packageId: { type: string }
+        packageVersion: { type: string }
+        uploadProtocol: { type: string }
+        uploadBaud: { type: integer }
+        flashAddress: { type: integer, format: int64 }
+        metadataVersion: { type: integer }
+    PagedBoardDefinition:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/BoardDefinition" } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
