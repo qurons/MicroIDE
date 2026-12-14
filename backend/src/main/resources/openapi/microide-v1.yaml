@@ -1,0 +1,252 @@
+openapi: 3.1.0
+info:
+  title: MicroIDE Backend API
+  version: 1.0.0
+  description: >
+    Unified OpenAPI 3.1 contract for MicroIDE modular monolith (MI-102, MI-103, MI-041, MI-114, MI-115,
+    MI-130, MI-131, MI-140, MI-142). Errors follow RFC 9457 Problem Details (application/problem+json) with
+    X-Correlation-Id propagation.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        correlationId: { type: string }
+        timestamp: { type: string, format: date-time }
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+    Project:
+      type: object
+      required: [id, ownerId, name, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        ownerId: { type: string }
+        name: { type: string }
+        boardFqbn: { type: [string, "null"] }
+        sourceSha256: { type: [string, "null"] }
+        sourceObjectKey: { type: [string, "null"] }
+        version: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProjectSnapshotRecord:
+      type: object
+      required: [id, projectId, version, sourceSha256, sourceObjectKey, sizeBytes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        sourceSha256: { type: string }
+        sourceObjectKey: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+    CreateBuildRequest:
+      type: object
+      required: [boardFqbn, sourceRef]
+      properties:
+        boardFqbn: { type: string }
+        sourceRef: { type: string }
+        lockedDependencies:
+          type: array
+          items:
+            type: object
+            required: [libraryId, version, sha256]
+            properties:
+              libraryId: { type: string }
+              version: { type: string }
+              sha256: { type: string }
+    BuildJob:
+      type: object
+      required: [id, ownerId, boardFqbn, sourceRef, status, createdAt]
+      properties:
+        id: { type: string }
+        ownerId: { type: string }
+        boardFqbn: { type: string }
+        sourceRef: { type: string }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED] }
+        artifactObjectId: { type: [string, "null"] }
+        error: { type: [string, "null"] }
+        correlationId: { type: [string, "null"] }
+paths:
+  /system/info:
+    get:
+      summary: Service metadata and API version
+      responses:
+        "200": { description: Service info }
+  /auth/token:
+    post:
+      summary: Issue JWT access/refresh token pair
+      responses:
+        "200": { description: Issued token pair }
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue new token pair
+      responses:
+        "200": { description: Rotated token pair }
+        "401": { description: Invalid or reused refresh token }
+  /auth/revoke:
+    post:
+      summary: Revoke refresh token
+      responses:
+        "204": { description: Revoked }
+  /auth/me:
+    get:
+      summary: Authenticated caller principal
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Principal view }
+        "401": { description: Unauthorized }
+  /boards:
+    get:
+      summary: Paginated board catalog with search
+      responses:
+        "200": { description: Paged boards }
+        "400": { description: Invalid pagination }
+  /boards/{fqbn}:
+    get:
+      summary: Board detail by FQBN
+      responses:
+        "200": { description: Board definition }
+        "404": { description: Unknown board }
+  /boards/{fqbn}/packages:
+    get:
+      summary: Platform package versions for a board
+      responses:
+        "200": { description: Package list }
+  /packages:
+    get:
+      summary: List all pinned platform packages
+      responses:
+        "200": { description: Package list }
+  /libraries:
+    get:
+      summary: Paginated library catalog with source trust flag
+      responses:
+        "200": { description: Paged libraries }
+  /libraries/{id}:
+    get:
+      summary: Library detail
+      responses:
+        "200": { description: Library definition }
+        "404": { description: Unknown library }
+  /libraries/{id}/versions:
+    get:
+      summary: Available SemVer releases for a library
+      responses:
+        "200": { description: Release list }
+  /libraries/resolve:
+    post:
+      summary: Deterministically resolve dependency graph and emit lockfile
+      responses:
+        "200": { description: Resolved lockfile }
+        "409": { description: Version conflict or cyclic dependency }
+  /projects:
+    get:
+      summary: List owned cloud projects
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Project list }
+    post:
+      summary: Create cloud project
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Created project }
+  /projects/{id}:
+    get:
+      summary: Get owned project metadata
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Project metadata }
+        "404": { description: Not found or foreign owner }
+    put:
+      summary: Update project metadata (increments monotonic version)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Updated project }
+    delete:
+      summary: Delete owned project
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Deleted }
+  /projects/{id}/source:
+    post:
+      summary: Upload project source archive with SHA-256 verification and snapshot recording
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Updated project with new version }
+        "400": { description: Checksum mismatch }
+    get:
+      summary: Download latest project source archive
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Binary archive }
+  /projects/{id}/versions:
+    get:
+      summary: List immutable project version snapshots
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Snapshot list }
+  /projects/{id}/versions/{version}/restore:
+    post:
+      summary: Restore an older snapshot as a new project copy (audited)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: New project copy created }
+  /builds:
+    post:
+      summary: Create idempotent cloud build job
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: Build queued }
+  /builds/{id}:
+    get:
+      summary: Get owned build status
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Build job }
+  /builds/{id}/cancel:
+    post:
+      summary: Cancel queued/running build
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Build cancelled }
+        "409": { description: Terminal build cannot be cancelled }
+  /builds/{id}/logs:
+    get:
+      summary: Fetch buffered build logs
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Log list }
+  /builds/{id}/logs/stream:
+    get:
+      summary: Stream build logs via SSE with Last-Event-ID resume
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: text/event-stream }
+  /builds/{id}/artifact:
+    get:
+      summary: Get firmware artifact metadata and SHA-256
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Artifact metadata }
+  /builds/{id}/artifact/download:
+    get:
+      summary: Download compiled firmware binary
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: application/octet-stream firmware }

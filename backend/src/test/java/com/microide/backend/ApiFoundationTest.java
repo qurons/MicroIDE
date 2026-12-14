@@ -100,6 +100,20 @@ class ApiFoundationTest {
                 .andExpect(jsonPath("$.correlationId", matchesPattern(HEX32)));
     }
 
+    @Test
+    void unifiedOpenApiV1ContractCoversAllModules() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/openapi/microide-v1.yaml")) {
+            org.junit.jupiter.api.Assertions.assertNotNull(stream, "openapi/microide-v1.yaml must exist");
+            String yaml = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            for (String path : java.util.List.of(
+                    "openapi: 3.1.0", "/system/info:", "/auth/token:", "/boards:", "/libraries/resolve:",
+                    "/projects/{id}/versions/{version}/restore:", "/builds/{id}/logs/stream:",
+                    "/builds/{id}/artifact/download:")) {
+                org.junit.jupiter.api.Assertions.assertTrue(yaml.contains(path), "missing OpenAPI entry: " + path);
+            }
+        }
+    }
+
     @RestController
     static class ThrowingController {
         @GetMapping("/api/v1/test/boom")
