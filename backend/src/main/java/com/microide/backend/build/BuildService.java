@@ -1,0 +1,144 @@
+package com.microide.backend.build;
+
+import com.microide.backend.build.api.ArtifactDto;
+import com.microide.backend.storage.ObjectStorage;
+import com.microide.backend.storage.StoredObject;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+import static com.microide.backend.build.BuildException.Kind.INVALID_TRANSITION;
+import static com.microide.backend.build.BuildException.Kind.NOT_FOUND;
+import static com.microide.backend.build.BuildException.Kind.VALIDATION;
+
+/**
+ * Build orchestration API service (MI-114): create (idempotent), read, cancel, logs and artifact metadata,
+ * with ownership checks. Backed by an in-memory repository + the MI-104 {@link ObjectStorage} for artifacts.
+ * The worker-driven transitions ({@link #start}, {@link #succeed}, {@link #fail}) stand in for the real
+ * MI-113 queue/worker; the durable state machine is MI-110.
+ */
+@Service
+public class BuildService {
+
+    private static final Duration ARTIFACT_RETENTION = Duration.ofDays(30);
+
+    private final BuildRepository repository;
+    private final ObjectStorage storage;
+
+    public BuildService(BuildRepository repository, ObjectStorage storage) {
+        this.repository = repository;
+        this.storage = storage;
+    }
+
+    public BuildJob create(String ownerId, String idempotencyKey, CreateBuildRequest request) {
+        if (request == null || isBlank(request.boardFqbn())) {
+            throw new BuildException(VALIDATION, "boardFqbn is required");
+        }
+        if (isBlank(request.sourceRef())) {
+            throw new BuildException(VALIDATION, "sourceRef is required");
+        }
+        Optional<BuildJob> existing = repository.findByIdempotencyKey(ownerId, idempotencyKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        BuildJob job = new BuildJob(UUID.randomUUID().toString(), ownerId, request.boardFqbn(), request.sourceRef(),
+                BuildStatus.QUEUED, idempotencyKey, Instant.now(), null, null, null, null);
+        repository.save(job);
+        appendLog(job.id(), "INFO", "build queued");
+        return job;
+    }
+
+    public BuildJob get(String ownerId, String id) {
+        return requireOwned(ownerId, id);
+    }
+
+    public BuildJob cancel(String ownerId, String id) {
+        BuildJob job = requireOwned(ownerId, id);
+        if (job.status().isTerminal()) {
+            throw new BuildException(INVALID_TRANSITION, "cannot cancel a " + job.status() + " build");
+        }
+        BuildJob cancelled = job.withStatus(BuildStatus.CANCELLED, Instant.now());
+        repository.save(cancelled);
+        appendLog(id, "WARN", "build cancelled");
+        return cancelled;
+    }
+
+    // ---- worker-driven transitions (stand-ins for MI-113) ----
+
+    public BuildJob start(String id) {
+        BuildJob job = requireById(id);
+        if (job.status() != BuildStatus.QUEUED) {
+            throw new BuildException(INVALID_TRANSITION, "cannot start a " + job.status() + " build");
+        }
+        BuildJob running = job.withStatus(BuildStatus.RUNNING, Instant.now());
+        repository.save(running);
+        appendLog(id, "INFO", "build started");
+        return running;
+    }
+
+    public BuildJob succeed(String id, byte[] artifact) {
+        BuildJob job = requireById(id);
+        if (job.status() != BuildStatus.RUNNING) {
+            throw new BuildException(INVALID_TRANSITION, "cannot succeed a " + job.status() + " build");
+        }
+        StoredObject stored = storage.put(job.ownerId(), artifactKey(id), artifact, null, ARTIFACT_RETENTION);
+        BuildJob done = job.withArtifact(stored.key(), Instant.now());
+        repository.save(done);
+        appendLog(id, "INFO", "build succeeded");
+        return done;
+    }
+
+    public BuildJob fail(String id, String error) {
+        BuildJob job = requireById(id);
+        if (job.status().isTerminal()) {
+            throw new BuildException(INVALID_TRANSITION, "build already " + job.status());
+        }
+        BuildJob failed = new BuildJob(job.id(), job.ownerId(), job.boardFqbn(), job.sourceRef(), BuildStatus.FAILED,
+                job.idempotencyKey(), job.createdAt(), job.startedAt(), Instant.now(), null, error);
+        repository.save(failed);
+        appendLog(id, "ERROR", "build failed");
+        return failed;
+    }
+
+    public List<BuildLog> logs(String ownerId, String id) {
+        requireOwned(ownerId, id);
+        return repository.logs(id);
+    }
+
+    public ArtifactDto artifact(String ownerId, String id) {
+        BuildJob job = requireOwned(ownerId, id);
+        if (job.status() != BuildStatus.SUCCEEDED || job.artifactObjectId() == null) {
+            throw new BuildException(NOT_FOUND, "no artifact for this build");
+        }
+        StoredObject stored = storage.stat(job.ownerId(), artifactKey(id));
+        return new ArtifactDto(id, stored.key(), stored.sizeBytes(), stored.sha256(), stored.expiresAt());
+    }
+
+    private void appendLog(String id, String level, String message) {
+        int seq = repository.logs(id).size();
+        repository.appendLog(id, new BuildLog(seq, Instant.now(), level, message));
+    }
+
+    private static String artifactKey(String id) {
+        return "builds/" + id + "/firmware.bin";
+    }
+
+    private BuildJob requireById(String id) {
+        return repository.find(id).orElseThrow(() -> new BuildException(NOT_FOUND, "build not found"));
+    }
+
+    private BuildJob requireOwned(String ownerId, String id) {
+        BuildJob job = requireById(id);
+        if (!job.ownerId().equals(ownerId)) {
+            throw new BuildException(NOT_FOUND, "build not found"); // no existence leak across owners
+        }
+        return job;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}

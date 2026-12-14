@@ -1,0 +1,137 @@
+package com.microide.backend.build;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** MI-114: build REST API — create/get/cancel/logs/artifact, idempotency and ownership checks. */
+@SpringBootTest
+class BuildApiTest {
+
+    private static final String USER = "X-Microide-User";
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private BuildService service;
+
+    @Autowired
+    private ObjectMapper json;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    private String create(String user, String idempotencyKey) throws Exception {
+        String body = json.writeValueAsString(new CreateBuildRequest("esp32:esp32:esp32s3", "proj-1/main.ino"));
+        return mvc.perform(post("/api/v1/builds")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER, user)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("QUEUED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+    }
+
+    private String idOf(String response) throws Exception {
+        return json.readTree(response).get("id").asString();
+    }
+
+    @Test
+    void getReturnsStatus() throws Exception {
+        String id = idOf(create("alice", "k-get"));
+        mvc.perform(get("/api/v1/builds/" + id).header(USER, "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.status").value("QUEUED"));
+    }
+
+    @Test
+    void cancelTransitionsToCancelled() throws Exception {
+        String id = idOf(create("alice", "k-cancel"));
+        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header(USER, "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void idempotentCreateReturnsSameBuild() throws Exception {
+        String first = idOf(create("alice", "k-idem"));
+        String second = idOf(create("alice", "k-idem"));
+        assertEquals(first, second);
+    }
+
+    @Test
+    void otherUserCannotAccessBuild() throws Exception {
+        String id = idOf(create("alice", "k-owner"));
+        mvc.perform(get("/api/v1/builds/" + id).header(USER, "bob"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("urn:microide:problem:build.not_found"));
+    }
+
+    @Test
+    void logsStreamQueuedEvent() throws Exception {
+        String id = idOf(create("alice", "k-logs"));
+        mvc.perform(get("/api/v1/builds/" + id + "/logs").header(USER, "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].message").value("build queued"));
+    }
+
+    @Test
+    void artifactAvailableAfterSuccess() throws Exception {
+        String id = idOf(create("alice", "k-artifact"));
+        service.start(id);
+        service.succeed(id, "firmware".getBytes(StandardCharsets.UTF_8));
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header(USER, "alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.buildId").value(id))
+                .andExpect(jsonPath("$.sizeBytes").value(8))
+                .andExpect(jsonPath("$.sha256").isNotEmpty());
+    }
+
+    @Test
+    void artifactMissingBeforeSuccess() throws Exception {
+        String id = idOf(create("alice", "k-noart"));
+        mvc.perform(get("/api/v1/builds/" + id + "/artifact").header(USER, "alice"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cancelAfterSuccessIsConflict() throws Exception {
+        String id = idOf(create("alice", "k-terminal"));
+        service.start(id);
+        service.succeed(id, "x".getBytes(StandardCharsets.UTF_8));
+        mvc.perform(post("/api/v1/builds/" + id + "/cancel").header(USER, "alice"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void createRejectsBlankBoard() throws Exception {
+        mvc.perform(post("/api/v1/builds")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER, "alice")
+                        .content(json.writeValueAsString(new CreateBuildRequest("", "proj-1/main.ino"))))
+                .andExpect(status().isBadRequest());
+    }
+}
