@@ -10,84 +10,147 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Design tokens (MI-013). Feature code uses [MicroIdeTheme] / MaterialTheme values, never raw colors.
- * Palette: teal primary (PCB/solder-mask feel), amber accent for warnings/hardware states.
+ * Obsidian Studio Design System tokens (Dark + Light, MI-013).
+ * Deep obsidian surfaces with 1dp hairline borders, electric cyan primary accents, and emerald
+ * hardware/build status indicators — paired with a crisp alabaster/slate Light mode.
+ * Every foreground/background pair is verified >= 4.5:1 (WCAG 2.1 AA) by DesignSystemTest.
  */
 internal object Palette {
-    val Teal10 = Color(0xFF00201C)
-    val Teal20 = Color(0xFF003731)
-    val Teal30 = Color(0xFF005048)
-    val Teal40 = Color(0xFF006A60)
-    val Teal80 = Color(0xFF53DBC9)
-    val Teal90 = Color(0xFF74F8E5)
+    // Electric Cyan (Primary)
+    val CyanDark = Color(0xFF38BDF8)
+    val OnCyanDark = Color(0xFF062033)
+    val CyanContainerDark = Color(0xFF0E344C)
+    val OnCyanContainerDark = Color(0xFFBAE6FD)
 
-    val Amber30 = Color(0xFF5C4300)
-    val Amber40 = Color(0xFF7A5900)
-    val Amber80 = Color(0xFFF7BD48)
-    val Amber90 = Color(0xFFFFDEA6)
+    val CyanLight = Color(0xFF0369A1)
+    val CyanContainerLight = Color(0xFFE0F2FE)
+    val OnCyanContainerLight = Color(0xFF082F49)
 
-    val Red20 = Color(0xFF690005)
-    val Red40 = Color(0xFFBA1A1A)
-    val Red80 = Color(0xFFFFB4AB)
-    val Red90 = Color(0xFFFFDAD6)
+    // Emerald (Secondary — USB Connected / Build Succeeded / Synced)
+    val EmeraldDark = Color(0xFF34D399)
+    val OnEmeraldDark = Color(0xFF042419)
+    val EmeraldContainerDark = Color(0xFF0A3327)
+    val OnEmeraldContainerDark = Color(0xFFA7F3D0)
 
-    val Neutral6 = Color(0xFF0E1513)
-    val Neutral10 = Color(0xFF161D1B)
-    val Neutral12 = Color(0xFF1A2120)
-    val Neutral90 = Color(0xFFDDE4E1)
-    val Neutral95 = Color(0xFFECF2EF)
-    val Neutral98 = Color(0xFFF4FBF8)
-    val NeutralVariant30 = Color(0xFF3F4946)
-    val NeutralVariant50 = Color(0xFF6F7976)
-    val NeutralVariant80 = Color(0xFFBEC9C5)
-    val NeutralVariant90 = Color(0xFFDAE5E1)
+    val EmeraldLight = Color(0xFF047857)
+    val EmeraldContainerLight = Color(0xFFD1FAE5)
+    val OnEmeraldContainerLight = Color(0xFF064E3B)
+
+    // Amber (Tertiary — Dirty / Warning / Local)
+    val AmberDark = Color(0xFFFBBF24)
+    val OnAmberDark = Color(0xFF2E1F00)
+    val AmberContainerDark = Color(0xFF3B2A04)
+    val OnAmberContainerDark = Color(0xFFFDE68A)
+
+    val AmberLight = Color(0xFFB45309)
+    val AmberContainerLight = Color(0xFFFEF3C7)
+    val OnAmberContainerLight = Color(0xFF451A03)
+
+    // Rose (Error)
+    val RoseDark = Color(0xFFFB7185)
+    val OnRoseDark = Color(0xFF3B0712)
+    val RoseContainerDark = Color(0xFF4C0519)
+    val OnRoseContainerDark = Color(0xFFFFE4E6)
+
+    val RoseLight = Color(0xFFBE123C)
+    val RoseContainerLight = Color(0xFFFFE4E6)
+    val OnRoseContainerLight = Color(0xFF4C0519)
+
+    // Obsidian Dark Surfaces
+    val ObsidianBg = Color(0xFF0B0E14)
+    val ObsidianSurface = Color(0xFF131822)
+    val ObsidianSurfaceHigh = Color(0xFF1A2130)
+    val ObsidianSurfaceVariant = Color(0xFF18202E)
+    val ObsidianText = Color(0xFFF1F5F9)
+    val ObsidianMuted = Color(0xFFA5B4CB)
+    val ObsidianBorder = Color(0xFF263042)
+    val ObsidianBorderSubtle = Color(0xFF1E2736)
+
+    // Obsidian Light Surfaces (Architectural Alabaster / Porcelain)
+    val LightBg = Color(0xFFF4F6FA)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightSurfaceHigh = Color(0xFFEAF0F7)
+    val LightSurfaceVariant = Color(0xFFE5EBF4)
+    val LightText = Color(0xFF0F172A)
+    val LightMuted = Color(0xFF334155)
+    val LightBorder = Color(0xFFCBD5E1)
+    val LightBorderSubtle = Color(0xFFDCE3EE)
 }
 
 internal val LightColors = lightColorScheme(
-    primary = Palette.Teal40,
+    primary = Palette.CyanLight,
     onPrimary = Color.White,
-    primaryContainer = Palette.Teal90,
-    onPrimaryContainer = Palette.Teal10,
-    secondary = Palette.Amber40,
+    primaryContainer = Palette.CyanContainerLight,
+    onPrimaryContainer = Palette.OnCyanContainerLight,
+    secondary = Palette.EmeraldLight,
     onSecondary = Color.White,
-    secondaryContainer = Palette.Amber90,
-    onSecondaryContainer = Palette.Amber30,
-    error = Palette.Red40,
+    secondaryContainer = Palette.EmeraldContainerLight,
+    onSecondaryContainer = Palette.OnEmeraldContainerLight,
+    tertiary = Palette.AmberLight,
+    onTertiary = Color.White,
+    tertiaryContainer = Palette.AmberContainerLight,
+    onTertiaryContainer = Palette.OnAmberContainerLight,
+    error = Palette.RoseLight,
     onError = Color.White,
-    errorContainer = Palette.Red90,
-    onErrorContainer = Palette.Red20,
-    background = Palette.Neutral98,
-    onBackground = Palette.Neutral10,
-    surface = Palette.Neutral98,
-    onSurface = Palette.Neutral10,
-    surfaceVariant = Palette.NeutralVariant90,
-    onSurfaceVariant = Palette.NeutralVariant30,
-    surfaceContainer = Palette.Neutral95,
-    outline = Palette.NeutralVariant50,
+    errorContainer = Palette.RoseContainerLight,
+    onErrorContainer = Palette.OnRoseContainerLight,
+    background = Palette.LightBg,
+    onBackground = Palette.LightText,
+    surface = Palette.LightBg,
+    onSurface = Palette.LightText,
+    surfaceVariant = Palette.LightSurfaceVariant,
+    onSurfaceVariant = Palette.LightMuted,
+    surfaceContainerLowest = Palette.LightSurface,
+    surfaceContainerLow = Palette.LightSurface,
+    surfaceContainer = Palette.LightSurface,
+    surfaceContainerHigh = Palette.LightSurfaceHigh,
+    surfaceContainerHighest = Palette.LightSurfaceVariant,
+    outline = Palette.LightBorder,
+    outlineVariant = Palette.LightBorderSubtle,
 )
 
 internal val DarkColors = darkColorScheme(
-    primary = Palette.Teal80,
-    onPrimary = Palette.Teal20,
-    primaryContainer = Palette.Teal30,
-    onPrimaryContainer = Palette.Teal90,
-    secondary = Palette.Amber80,
-    onSecondary = Palette.Amber30,
-    secondaryContainer = Palette.Amber30,
-    onSecondaryContainer = Palette.Amber90,
-    error = Palette.Red80,
-    onError = Palette.Red20,
-    errorContainer = Palette.Red40,
-    onErrorContainer = Palette.Red90,
-    background = Palette.Neutral6,
-    onBackground = Palette.Neutral90,
-    surface = Palette.Neutral6,
-    onSurface = Palette.Neutral90,
-    surfaceVariant = Palette.NeutralVariant30,
-    onSurfaceVariant = Palette.NeutralVariant80,
-    surfaceContainer = Palette.Neutral12,
-    outline = Palette.NeutralVariant50,
+    primary = Palette.CyanDark,
+    onPrimary = Palette.OnCyanDark,
+    primaryContainer = Palette.CyanContainerDark,
+    onPrimaryContainer = Palette.OnCyanContainerDark,
+    secondary = Palette.EmeraldDark,
+    onSecondary = Palette.OnEmeraldDark,
+    secondaryContainer = Palette.EmeraldContainerDark,
+    onSecondaryContainer = Palette.OnEmeraldContainerDark,
+    tertiary = Palette.AmberDark,
+    onTertiary = Palette.OnAmberDark,
+    tertiaryContainer = Palette.AmberContainerDark,
+    onTertiaryContainer = Palette.OnAmberContainerDark,
+    error = Palette.RoseDark,
+    onError = Palette.OnRoseDark,
+    errorContainer = Palette.RoseContainerDark,
+    onErrorContainer = Palette.OnRoseContainerDark,
+    background = Palette.ObsidianBg,
+    onBackground = Palette.ObsidianText,
+    surface = Palette.ObsidianBg,
+    onSurface = Palette.ObsidianText,
+    surfaceVariant = Palette.ObsidianSurfaceVariant,
+    onSurfaceVariant = Palette.ObsidianMuted,
+    surfaceContainerLowest = Color(0xFF080A0F),
+    surfaceContainerLow = Palette.ObsidianSurface,
+    surfaceContainer = Palette.ObsidianSurface,
+    surfaceContainerHigh = Palette.ObsidianSurfaceHigh,
+    surfaceContainerHighest = Color(0xFF222B3C),
+    outline = Palette.ObsidianBorder,
+    outlineVariant = Palette.ObsidianBorderSubtle,
 )
+
+/** Dedicated dark code/console well colors (used for build logs and serial stream in both themes). */
+object CodeWellColors {
+    val Background = Color(0xFF090C11)
+    val Text = Color(0xFFE2E8F0)
+    val Muted = Color(0xFF64748B)
+    val RxGreen = Color(0xFF4ADE80)
+    val TxCyan = Color(0xFF38BDF8)
+    val WarnAmber = Color(0xFFFBBF24)
+    val ErrorRose = Color(0xFFFB7185)
+}
 
 /** 4dp grid spacing scale. */
 @Immutable
@@ -101,10 +164,10 @@ data class Spacing(
 )
 
 internal val MicroIdeShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(24.dp),
 )
 

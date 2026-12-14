@@ -1,39 +1,48 @@
 package com.microide.feature.catalog
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.core.common.result.AppResult
 import kotlinx.coroutines.delay
 
 /**
- * Board browser (MI-042): search the catalog, list boards, open a detail view with package versions and
- * configurable options, and select a validated [BoardConfig] for a project via [onBoardSelected]. Loads
- * through [BoardRepository], so it stays usable offline by falling back to the cached snapshot (source badge
- * shown). When [initialConfig] matches an opened board, its saved selections are pre-loaded.
+ * Obsidian Studio Board Manager screen (MI-042):
+ * Searches curated boards, shows offline/cached state cleanly, and configures validated [BoardConfig] options.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,50 +51,139 @@ fun BoardBrowserScreen(
     onBack: () -> Unit,
     onBoardSelected: (BoardConfig) -> Unit,
     initialConfig: BoardConfig? = null,
+    showTopBar: Boolean = true,
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    if (showTopBar) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    title = {
+                        Column {
+                            Text("Board Manager", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Curated hardware cores & upload options",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                )
+            },
+        ) { padding ->
+            BoardBrowserContent(
+                repository = repository,
+                initialConfig = initialConfig,
+                onBoardSelected = onBoardSelected,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                bottomPadding = bottomPadding,
+            )
+        }
+    } else {
+        BoardBrowserContent(
+            repository = repository,
+            initialConfig = initialConfig,
+            onBoardSelected = onBoardSelected,
+            modifier = Modifier.fillMaxSize(),
+            bottomPadding = bottomPadding,
+        )
+    }
+}
+
+@Composable
+private fun BoardBrowserContent(
+    repository: BoardRepository,
+    initialConfig: BoardConfig?,
+    onBoardSelected: (BoardConfig) -> Unit,
+    modifier: Modifier = Modifier,
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     var query by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableStateOf(0) }
     var outcome by remember { mutableStateOf<CatalogOutcome?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Board?>(null) }
     var packages by remember { mutableStateOf<List<PackageVersion>>(emptyList()) }
     var config by remember { mutableStateOf<BoardConfig?>(null) }
 
-    LaunchedEffect(query) {
-        delay(200) // debounce search
+    LaunchedEffect(query, refreshKey) {
+        delay(180)
         when (val result = repository.load(query)) {
             is AppResult.Success -> {
                 outcome = result.value
                 error = null
             }
-            is AppResult.Failure -> error = "Catalog unavailable: ${result.error.code}"
+            is AppResult.Failure -> error = result.error.code
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Boards (MI-042)") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text("Search boards") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            outcome?.takeIf { it.source == CatalogSource.CACHE }?.let {
-                Text("Offline — showing cached catalog", color = MaterialTheme.colorScheme.tertiary)
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            placeholder = { Text("Search boards (e.g. ESP32-S3, Uno)…") },
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-            if (selected == null) {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(outcome?.boards ?: emptyList(), key = { it.fqbn }) { board ->
-                        Card(onClick = {
+        outcome?.takeIf { it.source == CatalogSource.CACHE }?.let {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Offline mode — showing cached board catalog",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        error?.let { code ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Backend catalog offline", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Start MicroIDE backend or reconnect to sync ($code)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+
+        if (selected == null) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(outcome?.boards ?: emptyList(), key = { it.fqbn }) { board ->
+                    val isActive = initialConfig?.fqbn == board.fqbn
+                    Surface(
+                        onClick = {
                             selected = board
                             config = if (initialConfig != null && initialConfig.fqbn == board.fqbn) {
                                 initialConfig
@@ -93,67 +191,170 @@ fun BoardBrowserScreen(
                                 BoardConfig.fromBoard(board)
                             }
                             packages = emptyList()
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
+                        },
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(board.name, style = MaterialTheme.typography.titleMedium)
-                                Text(board.fqbn, style = MaterialTheme.typography.bodySmall)
-                                Text("${board.packageId} ${board.packageVersion}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            } else {
-                val board = selected!!
-                LaunchedEffect(board) { packages = repository.packages(board.fqbn) }
-                Column(Modifier.fillMaxSize()) {
-                    TextButton(onClick = { selected = null }) { Text("< All boards") }
-                    Text(board.name, style = MaterialTheme.typography.headlineSmall)
-                    Text(board.fqbn, style = MaterialTheme.typography.bodyMedium)
-                    Text("Package: ${board.packageId} ${board.packageVersion}")
-                    Text("Upload: ${board.uploadProtocol}")
-                    val currentConfig = config ?: BoardConfig.fromBoard(board)
-                    val result = currentConfig.validate(board)
-                    if (board.options.isNotEmpty()) {
-                        Text("Configure options", style = MaterialTheme.typography.titleSmall)
-                        board.options.forEach { opt ->
-                            val chosen = currentConfig.valueOf(opt.id)
-                            Text(buildString {
-                                append(opt.label)
-                                if (opt.required) append(" *")
-                            }, style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                opt.values.forEach { value ->
-                                    if (value == chosen) {
-                                        Button(onClick = { config = currentConfig.select(board, opt.id, value) }) { Text(value) }
-                                    } else {
-                                        OutlinedButton(onClick = { config = currentConfig.select(board, opt.id, value) }) { Text(value) }
+                                if (isActive) {
+                                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
+                                        Text(
+                                            "ACTIVE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
                                     }
                                 }
                             }
-                        }
-                        if (result is BoardConfigResult.Invalid) {
-                            result.errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-                        }
-                    }
-                    if (packages.isNotEmpty()) {
-                        Text("Versions", style = MaterialTheme.typography.titleSmall)
-                        packages.forEach { Text("${it.id} ${it.version}") }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        Button(
-                            onClick = {
-                                if (result is BoardConfigResult.Valid) {
-                                    onBoardSelected(result.config)
-                                }
-                            },
-                            enabled = result is BoardConfigResult.Valid,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (result is BoardConfigResult.Valid) "Select board" else "Fix options to continue")
+                            Text(
+                                board.fqbn,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SpecChip("${board.packageId}@${board.packageVersion}")
+                                SpecChip(board.uploadProtocol.uppercase())
+                            }
                         }
                     }
                 }
             }
+        } else {
+            val board = selected!!
+            LaunchedEffect(board) { packages = repository.packages(board.fqbn) }
+            val currentConfig = config ?: BoardConfig.fromBoard(board)
+            val result = currentConfig.validate(board)
+
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    TextButton(onClick = { selected = null }) { Text("← All boards") }
+                }
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(board.name, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                board.fqbn,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SpecChip("${board.packageId}@${board.packageVersion}")
+                                SpecChip(board.uploadProtocol.uppercase())
+                            }
+                        }
+                    }
+                }
+                if (board.options.isNotEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Board Options", style = MaterialTheme.typography.titleSmall)
+                                board.options.forEach { opt ->
+                                    val chosen = currentConfig.valueOf(opt.id)
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            if (opt.required) "${opt.label} *" else opt.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            opt.values.forEach { value ->
+                                                val active = value == chosen
+                                                Surface(
+                                                    onClick = { config = currentConfig.select(board, opt.id, value) },
+                                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    shape = CircleShape,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                    ),
+                                                ) {
+                                                    Text(
+                                                        value,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (result is BoardConfigResult.Invalid) {
+                                    result.errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Button(
+                        onClick = {
+                            if (result is BoardConfigResult.Valid) {
+                                onBoardSelected(result.config)
+                                selected = null
+                            }
+                        },
+                        enabled = result is BoardConfigResult.Valid,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (result is BoardConfigResult.Valid) "Apply Board Configuration" else "Complete required options")
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun SpecChip(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(6.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
     }
 }

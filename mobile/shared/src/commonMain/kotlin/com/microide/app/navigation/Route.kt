@@ -15,4 +15,5 @@ sealed interface Route {
     data object Boards : Route
     data object Libraries : Route
     data object Account : Route
+    data class Hub(val initialTab: Int = 0) : Route
 }

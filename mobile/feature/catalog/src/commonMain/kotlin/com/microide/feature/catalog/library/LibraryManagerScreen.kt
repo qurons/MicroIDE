@@ -1,23 +1,29 @@
 package com.microide.feature.catalog.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,7 +32,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.core.common.result.AppResult
 import com.microide.feature.catalog.CatalogSource
@@ -34,9 +43,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Mobile Library Manager UI (MI-132): search curated libraries, view version/license/source and untrusted
- * warnings, install/remove project dependencies, and inspect the resolved dependency lockfile sent with
- * cloud builds.
+ * Obsidian Studio Library Manager screen (MI-132):
+ * Search curated libraries, verify trusted/untrusted badges, install/remove dependencies,
+ * and inspect the deterministic SHA-256 project lockfile.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,89 +53,247 @@ fun LibraryManagerScreen(
     repository: LibraryRepository,
     manager: ProjectLibraryManager,
     onBack: () -> Unit,
+    showTopBar: Boolean = true,
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    if (showTopBar) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    title = {
+                        Column {
+                            Text("Libraries", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Curated registry & deterministic lockfile",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                )
+            },
+        ) { padding ->
+            LibraryManagerContent(
+                repository = repository,
+                manager = manager,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                bottomPadding = bottomPadding,
+            )
+        }
+    } else {
+        LibraryManagerContent(
+            repository = repository,
+            manager = manager,
+            modifier = Modifier.fillMaxSize(),
+            bottomPadding = bottomPadding,
+        )
+    }
+}
+
+@Composable
+private fun LibraryManagerContent(
+    repository: LibraryRepository,
+    manager: ProjectLibraryManager,
+    modifier: Modifier = Modifier,
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     var query by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableStateOf(0) }
     var outcome by remember { mutableStateOf<LibraryCatalogOutcome?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val depsState by manager.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(query) {
-        delay(200)
+    LaunchedEffect(query, refreshKey) {
+        delay(180)
         when (val result = repository.load(query)) {
             is AppResult.Success -> {
                 outcome = result.value
                 loadError = null
             }
-            is AppResult.Failure -> loadError = "Library catalog unavailable: ${result.error.code}"
+            is AppResult.Failure -> loadError = result.error.code
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Libraries (MI-132)") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text("Search libraries") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            outcome?.takeIf { it.source == CatalogSource.CACHE }?.let {
-                Text("Offline — showing cached libraries", color = MaterialTheme.colorScheme.tertiary)
-            }
-            loadError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            depsState.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            placeholder = { Text("Search libraries (ArduinoJson, BME280)…") },
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-            depsState.lockfile?.let { lock ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        outcome?.takeIf { it.source == CatalogSource.CACHE }?.let {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Offline mode — showing cached libraries",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        loadError?.let { code ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Library registry offline", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Project lockfile (${lock.packages.size} locked packages)",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            lock.packages.joinToString { "${it.libraryId}@${it.version}" },
+                            "Start MicroIDE backend or reconnect to browse ($code)",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text("Lock SHA: ${lock.contentSha256.take(16)}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
+                        Text("Retry")
                     }
                 }
             }
+        }
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(outcome?.libraries ?: emptyList(), key = { it.id }) { lib ->
-                    val installed = depsState.isInstalled(lib.id)
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${lib.name} (${lib.latestVersion})", style = MaterialTheme.typography.titleMedium)
-                            Text(lib.summary, style = MaterialTheme.typography.bodySmall)
+        depsState.lastError?.let {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        depsState.lockfile?.let { lock ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Project Lockfile (${lock.packages.size})", style = MaterialTheme.typography.titleSmall)
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
+                            Text(
+                                "SHA ${lock.contentSha256.take(8)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        lock.packages.joinToString { "${it.libraryId}@${it.version}" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(outcome?.libraries ?: emptyList(), key = { it.id }) { lib ->
+                val installed = depsState.isInstalled(lib.id)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (installed) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(lib.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "v${lib.latestVersion}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                color = if (lib.untrusted) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                shape = CircleShape,
+                            ) {
+                                Text(
+                                    if (lib.untrusted) "UNTRUSTED" else "TRUSTED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lib.untrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        Text(lib.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 "${lib.license} · ${lib.sourceName}",
                                 style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (lib.untrusted) {
-                                Text("Untrusted third-party source", color = MaterialTheme.colorScheme.error)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (installed) {
-                                    OutlinedButton(onClick = { scope.launch { manager.remove(lib.id) } }) {
-                                        Text("Remove")
-                                    }
-                                } else {
-                                    Button(onClick = { scope.launch { manager.install(lib.id, "^${lib.latestVersion}") } }) {
-                                        Text("Install")
-                                    }
-                                }
+                            if (installed) {
+                                OutlinedButton(
+                                    onClick = { scope.launch { manager.remove(lib.id) } },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) { Text("Remove") }
+                            } else {
+                                Button(
+                                    onClick = { scope.launch { manager.install(lib.id, "^${lib.latestVersion}") } },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                ) { Text("Install") }
                             }
                         }
                     }

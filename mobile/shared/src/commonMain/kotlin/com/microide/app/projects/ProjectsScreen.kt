@@ -1,27 +1,39 @@
 package com.microide.app.projects
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.microide.app.designsystem.EmptyState
 import com.microide.app.designsystem.MicroIdeCard
 import com.microide.app.designsystem.MicroIdeConfirmDialog
@@ -29,6 +41,8 @@ import com.microide.app.designsystem.MicroIdePrimaryButton
 import com.microide.app.designsystem.MicroIdeSecondaryButton
 import com.microide.app.designsystem.MicroIdeTextField
 import com.microide.app.designsystem.MicroIdeTheme
+import com.microide.app.designsystem.ObsidianIcons
+import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.files.ProjectFileStore
@@ -41,9 +55,9 @@ import com.microide.feature.sync.ConflictResolution
 import com.microide.feature.sync.SyncConflict
 
 /**
- * Projects management screen (MI-020 / MI-022 / MI-024): create a project (blank or from a starter
- * template), list recent projects in most-recently-opened order (PROJ-FR-010), open into the workspace,
- * delete with confirmation, and surface a [SyncConflictDialog] when cloud sync reports conflicts (MI-141).
+ * Obsidian Studio Projects screen (MI-020 / MI-022 / MI-024):
+ * create sketches from starter templates, open recent local projects, delete with confirmation,
+ * and surface [SyncConflictDialog] on two-sided cloud sync conflicts.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +69,7 @@ fun ProjectsScreen(
     onBack: () -> Unit,
     activeConflict: SyncConflict? = null,
     onResolveConflict: (String, ConflictResolution) -> Unit = { _, _ -> },
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     var projects by remember { mutableStateOf(repository.listRecent()) }
     var newName by remember { mutableStateOf("") }
@@ -64,93 +79,180 @@ fun ProjectsScreen(
     var seq by remember { mutableStateOf(projects.size + 1) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Projects") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = {
+                    Column {
+                        Text("Projects", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "${projects.size} local workspace sketch(es)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(ObsidianIcons.Back, contentDescription = "Back")
+                    }
+                },
             )
         },
     ) { padding ->
         val spacing = MicroIdeTheme.spacing
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = spacing.lg),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(
+                start = spacing.lg,
+                end = spacing.lg,
+                top = spacing.sm,
+                bottom = bottomPadding.calculateBottomPadding() + spacing.xl,
+            ),
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            MicroIdeTextField(
-                value = newName,
-                onValueChange = {
-                    newName = it
-                    validationError = null
-                },
-                label = "New project name",
-                errorMessage = validationError,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                ProjectTemplates.all.forEach { tpl ->
-                    FilterChip(
-                        selected = selectedTemplate?.id == tpl.id,
-                        onClick = { selectedTemplate = tpl },
-                        label = { Text(tpl.title) },
+            item {
+                MicroIdeCard {
+                    Text("New Microcontroller Sketch", style = MaterialTheme.typography.titleMedium)
+                    MicroIdeTextField(
+                        value = newName,
+                        onValueChange = {
+                            newName = it
+                            validationError = null
+                        },
+                        label = "Sketch name (e.g. SmartSensor_S3)",
+                        errorMessage = validationError,
                     )
-                }
-            }
-            MicroIdePrimaryButton(
-                label = "Create project",
-                onClick = {
-                    when (val valid = ProjectNameValidator.validate(newName)) {
-                        is AppResult.Failure -> validationError = "Enter a valid project name (1–80 chars, no slashes)"
-                        is AppResult.Success -> {
-                            val id = "proj-${seq++}"
-                            val now = clock.nowMillis()
-                            val tpl = selectedTemplate
-                            val result = if (tpl != null) {
-                                ProjectTemplates.instantiate(repository, fileStore, tpl, id, valid.value, tpl.defaultBoardFqbn, now)
-                            } else {
-                                repository.create(id, valid.value, "arduino:avr:uno", null, now)
-                            }
-                            when (result) {
-                                is AppResult.Success -> {
-                                    newName = ""
-                                    validationError = null
-                                    projects = repository.listRecent()
+                    Text(
+                        "STARTER TEMPLATE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProjectTemplates.all.forEach { tpl ->
+                            val selected = selectedTemplate?.id == tpl.id
+                            Surface(
+                                onClick = { selectedTemplate = tpl },
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                    Text(
+                                        tpl.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        tpl.defaultBoardFqbn.substringAfterLast(':'),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                                is AppResult.Failure -> validationError = result.error.code
                             }
                         }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                    MicroIdePrimaryButton(
+                        label = "Create Sketch",
+                        onClick = {
+                            when (val valid = ProjectNameValidator.validate(newName)) {
+                                is AppResult.Failure -> validationError = "Enter a valid project name (1–80 chars, no slashes)"
+                                is AppResult.Success -> {
+                                    val id = "proj-${seq++}"
+                                    val now = clock.nowMillis()
+                                    val tpl = selectedTemplate
+                                    val result = if (tpl != null) {
+                                        ProjectTemplates.instantiate(repository, fileStore, tpl, id, valid.value, tpl.defaultBoardFqbn, now)
+                                    } else {
+                                        repository.create(id, valid.value, "arduino:avr:uno", null, now)
+                                    }
+                                    when (result) {
+                                        is AppResult.Success -> {
+                                            newName = ""
+                                            validationError = null
+                                            projects = repository.listRecent()
+                                        }
+                                        is AppResult.Failure -> validationError = result.error.code
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    "RECENT WORKSPACES",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             if (projects.isEmpty()) {
-                EmptyState(
-                    title = "No projects yet",
-                    message = "Create your first microcontroller sketch from a template above.",
-                )
+                item {
+                    EmptyState(
+                        title = "No sketches yet",
+                        message = "Pick a template above and create your first microcontroller project.",
+                    )
+                }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                    items(projects, key = { it.id }) { project ->
-                        MicroIdeCard(
-                            onClick = {
-                                repository.open(project.id, clock.nowMillis())
-                                projects = repository.listRecent()
-                                onOpenProject(project)
-                            },
+                items(projects, key = { it.id }) { project ->
+                    MicroIdeCard(
+                        onClick = {
+                            repository.open(project.id, clock.nowMillis())
+                            projects = repository.listRecent()
+                            onOpenProject(project)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(project.name, style = MaterialTheme.typography.titleMedium)
-                            project.manifest.boardFqbn?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(project.name, style = MaterialTheme.typography.titleMedium)
+                                project.manifest.boardFqbn?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                MicroIdeSecondaryButton(
-                                    label = "Open",
-                                    onClick = {
-                                        repository.open(project.id, clock.nowMillis())
-                                        projects = repository.listRecent()
-                                        onOpenProject(project)
-                                    },
-                                )
-                                TextButton(onClick = { pendingDelete = project }) { Text("Delete") }
+                            ObsidianStatusPill(
+                                label = "LOCAL",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                dotColor = MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            MicroIdeSecondaryButton(
+                                label = "Open IDE",
+                                onClick = {
+                                    repository.open(project.id, clock.nowMillis())
+                                    projects = repository.listRecent()
+                                    onOpenProject(project)
+                                },
+                            )
+                            TextButton(onClick = { pendingDelete = project }) {
+                                Text("Delete", color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }

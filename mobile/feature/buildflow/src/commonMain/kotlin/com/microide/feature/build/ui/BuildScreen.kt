@@ -1,24 +1,34 @@
 package com.microide.feature.build.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,8 +36,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.workflow.BuildWorkflow
@@ -35,9 +49,9 @@ import com.microide.feature.build.workflow.BuildWorkflowState
 import kotlinx.coroutines.launch
 
 /**
- * MI-118 build screen: pick a board, start/cancel a cloud build, and show live status + logs, then the result
- * (artifact size + the upload plan resolved from the MI-123 uploader registry). [workflow] is injected by the
- * app shell from the AppGraph (MI-012 DI).
+ * Obsidian Studio Cloud Build & Flash Pipeline screen (MI-118):
+ * Board selector pills, 4-step visual build pipeline, dark SSE log console well,
+ * artifact metadata & upload plan card.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,78 +59,356 @@ fun BuildScreen(
     workflow: BuildWorkflow,
     onBack: () -> Unit,
     lockedDependencies: List<BuildLockedDependency> = emptyList(),
+    bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scope = rememberCoroutineScope()
     val state by workflow.state.collectAsState()
     var board by remember { mutableStateOf(BOARDS.first()) }
+    val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
+
+    val (badgeText, badgeBg, badgeFg) = when (state) {
+        BuildWorkflowState.Idle -> Triple("READY", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+        BuildWorkflowState.Submitting, is BuildWorkflowState.Running -> Triple("BUILDING", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+        is BuildWorkflowState.Succeeded -> Triple("SUCCEEDED", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary)
+        is BuildWorkflowState.Failed, is BuildWorkflowState.Offline -> Triple("FAILED", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.error)
+        is BuildWorkflowState.Cancelled -> Triple("CANCELLED", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.tertiary)
+    }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Build (MI-118)") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = {
+                    Column {
+                        Text("Cloud Build", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "arduino-cli 1.2.0 · isolated sandbox",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                actions = {
+                    Surface(
+                        color = badgeBg,
+                        shape = CircleShape,
+                        modifier = Modifier.padding(end = 14.dp),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomPadding.calculateBottomPadding() + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Board Target Pills
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 BOARDS.forEach { b ->
-                    FilterChip(selected = b == board, onClick = { board = b }, label = { Text(b.substringAfterLast(':')) })
+                    val selected = b == board
+                    val label = if (b.contains("esp32s3")) "ESP32-S3" else "Arduino Uno R3"
+                    Surface(
+                        onClick = { board = b },
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
+
             if (lockedDependencies.isNotEmpty()) {
-                Text(
-                    "Locked dependencies (${lockedDependencies.size}): " +
-                        lockedDependencies.joinToString { "${it.libraryId}@${it.version}" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Locked libraries (${lockedDependencies.size}): " +
+                            lockedDependencies.joinToString { "${it.libraryId}@${it.version}" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
+
+            // 4-Step Pipeline Stepper Card
+            PipelineStepperCard(state = state)
+
+            // Dark Terminal Log Console Well (always dark for high-contrast compiler logs)
+            Surface(
+                color = Color(0xFF090C11),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                ConsoleContent(state = state)
+            }
+
+            // Primary Action Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Button(
                     enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                     onClick = {
                         scope.launch {
                             workflow.start(board, "project/sketch.ino", "mobile-$board", lockedDependencies)
                         }
                     },
-                ) { Text(if (busy) "Building…" else "Build") }
-                TextButton(enabled = busy, onClick = { scope.launch { workflow.cancel() } }) { Text("Cancel") }
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text(if (busy) "Compiling Firmware…" else "▶ Start Cloud Build", style = MaterialTheme.typography.labelLarge)
+                }
+                if (busy) {
+                    OutlinedButton(
+                        onClick = { scope.launch { workflow.cancel() } },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Text("Cancel")
+                    }
+                }
             }
-            ResultView(state)
         }
     }
 }
 
 @Composable
-private fun ResultView(state: BuildWorkflowState) {
-    when (state) {
-        BuildWorkflowState.Idle -> Text("Ready. Choose a board and start a cloud build.", style = MaterialTheme.typography.bodyMedium)
-        BuildWorkflowState.Submitting -> {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("Submitting build…", style = MaterialTheme.typography.bodyMedium)
-        }
-        is BuildWorkflowState.Running -> {
-            Text("Build ${state.buildId} — running", style = MaterialTheme.typography.titleSmall)
-            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(state.logs) { line -> Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+private fun PipelineStepperCard(state: BuildWorkflowState) {
+    val activeStep = when (state) {
+        BuildWorkflowState.Idle -> 0
+        BuildWorkflowState.Submitting -> 1
+        is BuildWorkflowState.Running -> 3
+        is BuildWorkflowState.Succeeded -> 4
+        is BuildWorkflowState.Failed, is BuildWorkflowState.Cancelled, is BuildWorkflowState.Offline -> 2
+    }
+    val steps = listOf("Queue", "Prep", "Compile", "Pack")
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                steps.forEachIndexed { idx, label ->
+                    val done = activeStep > idx
+                    val active = activeStep == idx + 1 && (state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        done -> MaterialTheme.colorScheme.secondaryContainer
+                                        active -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (done) "✓" else "${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    done -> MaterialTheme.colorScheme.secondary
+                                    active -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (done || active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
+            }
+            if (state is BuildWorkflowState.Succeeded) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Firmware artifact ready (${state.artifactSize} bytes)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            state.uploadPlan,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
             }
         }
-        is BuildWorkflowState.Succeeded -> {
-            Text("Succeeded", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Artifact: ${state.artifactSize} bytes", style = MaterialTheme.typography.bodyMedium)
-            Text(state.uploadPlan, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ConsoleContent(state: BuildWorkflowState) {
+    when (state) {
+        BuildWorkflowState.Idle -> Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                "[ready] Worker policy: --network=none --read-only --cap-drop=ALL",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF64748B),
+            )
+            Text(
+                "[ready] Select a target board above and tap Start Cloud Build.",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF94A3B8),
+            )
         }
-        is BuildWorkflowState.Failed -> {
-            Text("Failed", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-            state.diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+        BuildWorkflowState.Submitting -> Column(Modifier.padding(14.dp)) {
+            Text(
+                "[queue] Submitting snapshot with idempotency key…",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF38BDF8),
+            )
         }
-        is BuildWorkflowState.Cancelled -> Text("Build ${state.buildId} cancelled", style = MaterialTheme.typography.bodyMedium)
-        is BuildWorkflowState.Offline -> Text("Offline: ${state.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        is BuildWorkflowState.Running -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item {
+                Text(
+                    "[build:${state.buildId}] streaming SSE logs…",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF38BDF8),
+                )
+            }
+            items(state.logs) { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFFE2E8F0),
+                )
+            }
+        }
+        is BuildWorkflowState.Succeeded -> Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                "[done] ✓ Compilation succeeded (${state.artifactSize} bytes)",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF4ADE80),
+            )
+            Text(
+                "[flash] ${state.uploadPlan}",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFFCBD5E1),
+            )
+        }
+        is BuildWorkflowState.Failed -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item {
+                Text(
+                    "[error] Compilation failed",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFFFB7185),
+                )
+            }
+            items(state.diagnostics) { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFFFDA4AF),
+                )
+            }
+        }
+        is BuildWorkflowState.Cancelled -> Column(Modifier.padding(14.dp)) {
+            Text(
+                "[cancelled] Build ${state.buildId} cancelled by user.",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFFFBBF24),
+            )
+        }
+        is BuildWorkflowState.Offline -> Column(Modifier.padding(14.dp)) {
+            Text(
+                "[offline] ${state.message}",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFFFB7185),
+            )
+        }
     }
 }
 

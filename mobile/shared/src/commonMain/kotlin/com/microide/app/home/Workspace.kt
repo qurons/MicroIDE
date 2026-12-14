@@ -16,16 +16,16 @@ data class WorkspaceFeature(
 
 object Workspace {
     val features: List<WorkspaceFeature> = listOf(
-        WorkspaceFeature("projects", "Projects", "Create, open and manage sketches (MI-020/024)", "EPIC 02", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino editing (Editor Lab PoC)", "EPIC 03", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("files", "File Explorer", "Project files and folders (Explorer PoC)", "EPIC 02", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("build", "Build", "Cloud compilation and diagnostics (Build workflow PoC)", "EPIC 06", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("devices", "Devices", "Detect Arduino / ESP32 over USB (Discovery Lab PoC)", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("serial", "Serial Monitor", "RX/TX, baud rate, ASCII/HEX (Monitor Lab PoC)", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("upload", "Firmware Upload", "Flash firmware to the board", "EPIC 07", FeatureStatus.PLANNED),
-        WorkspaceFeature("boards", "Board Manager", "Boards, platforms and versions (Browser PoC)", "EPIC 04", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("libraries", "Libraries", "Search, install and lock dependencies (MI-132)", "EPIC 08", FeatureStatus.IN_DEVELOPMENT),
-        WorkspaceFeature("account", "Account & Security", "Keystore/Keychain cloud session (MI-103/150)", "EPIC 10", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("projects", "Projects", "Create, open and manage local sketches", "EPIC 02", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("editor", "Code Editor", "C/C++ and Arduino syntax highlighting", "EPIC 03", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("files", "File Explorer", "Atomic workspace files and folders", "EPIC 02", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("build", "Cloud Build", "Isolated compilation and diagnostics", "EPIC 06", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("devices", "USB Devices", "Detect Arduino and ESP32 over OTG", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("serial", "Serial Monitor", "Live RX/TX console, baud and HEX", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("upload", "Firmware Flash", "USB bootloader upload pipeline", "EPIC 07", FeatureStatus.PLANNED),
+        WorkspaceFeature("boards", "Board Manager", "Boards, packages and flash options", "EPIC 04", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("libraries", "Libraries", "Search, install and lock dependencies", "EPIC 08", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("account", "Account & Security", "Hardware-backed Keystore cloud session", "EPIC 10", FeatureStatus.IN_DEVELOPMENT),
     )
 
     fun byStatus(status: FeatureStatus): List<WorkspaceFeature> = features.filter { it.status == status }

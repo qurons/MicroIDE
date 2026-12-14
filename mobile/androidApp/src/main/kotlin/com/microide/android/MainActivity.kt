@@ -1,7 +1,9 @@
 package com.microide.android
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.microide.android.security.AndroidKeystoreTokenStore
@@ -23,7 +25,15 @@ class MainActivity : ComponentActivity() {
             if (existing.isEmpty()) {
                 store.createFile(
                     FilePath.of("src/main.ino"),
-                    "void setup() {\n  Serial.begin(115200);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n",
+                    "#include <Arduino.h>\n#include \"pins.h\"\n\n// ESP32-S3 Telemetry Loop\nconstexpr int BAUD = 115200;\n\nvoid setup() {\n  Serial.begin(BAUD);\n  pinMode(LED_PIN, OUTPUT);\n}\n\nvoid loop() {\n  Serial.println(\"T=24.6C H=51% OK\");\n  digitalWrite(LED_PIN, HIGH);\n  delay(500);\n  digitalWrite(LED_PIN, LOW);\n  delay(500);\n}\n",
+                )
+                store.createFile(
+                    FilePath.of("src/pins.h"),
+                    "#pragma once\n\nconstexpr int LED_PIN = 2;\nconstexpr int SENSOR_PIN = 4;\n",
+                )
+                store.createFile(
+                    FilePath.of("microide.json"),
+                    "{\n  \"schemaVersion\": 1,\n  \"name\": \"SmartGreenhouse_S3\",\n  \"boardFqbn\": \"esp32:esp32:esp32s3\"\n}\n",
                 )
             }
         }
@@ -34,6 +44,24 @@ class MainActivity : ComponentActivity() {
             tokenStore = AndroidKeystoreTokenStore(applicationContext),
             fileStoreOverride = diskStore,
         )
-        setContent { App(graph) }
+        setContent {
+            App(
+                graph = graph,
+                onDarkThemeChanged = { isDark ->
+                    enableEdgeToEdge(
+                        statusBarStyle = if (isDark) {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        },
+                        navigationBarStyle = if (isDark) {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        },
+                    )
+                },
+            )
+        }
     }
 }
