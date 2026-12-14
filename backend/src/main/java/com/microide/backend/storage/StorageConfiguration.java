@@ -57,12 +57,14 @@ public class StorageConfiguration {
     S3Presigner s3Presigner(@Value("${microide.storage.s3.endpoint:}") String endpoint,
             @Value("${microide.storage.s3.region:us-east-1}") String region,
             @Value("${microide.storage.s3.access-key}") String accessKey,
-            @Value("${microide.storage.s3.secret-key}") String secretKey) {
+            @Value("${microide.storage.s3.secret-key}") String secretKey,
+            @Value("${microide.storage.s3.path-style:true}") boolean pathStyle) {
         StaticCredentialsProvider creds =
                 StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
         S3Presigner.Builder builder = S3Presigner.builder()
                 .region(Region.of(region))
-                .credentialsProvider(creds);
+                .credentialsProvider(creds)
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build());
         if (!endpoint.isBlank()) {
             builder.endpointOverride(URI.create(endpoint));
         }

@@ -67,9 +67,20 @@ bogus; retention purge.
 mapping tekshiriladi: put/get roundtrip+integrity, checksum-mismatch, cross-owner→NOT_FOUND, traversal,
 stat(size/sha), presign→SigV4 URL + redeem, expired→EXPIRED, delete. Docker shart emas (macOS'da ishlaydi).
 
-**Jonli MinIO (`S3ObjectStorageMinioIT`, Testcontainers `minio/minio:latest`):** yozilgan, lekin bu mashinada
-Docker Hub unreachable va image lokal'da yo'q → `@EnabledIfSystemProperty(microide.it.s3=true)` bilan
-o'chirilgan (suite yashil). Image `docker pull`/`docker load` qilingach `-Dmicroide.it.s3=true` bilan ishlaydi.
+**Jonli MinIO (`S3ObjectStorageMinioIT`):** Testcontainers konteyneri o'rniga **tashqi S3-endpoint**ga ulanadi
+(env: `MICROIDE_IT_S3=true`, `MICROIDE_S3_ENDPOINT`/`ACCESS`/`SECRET`/`BUCKET`; secrets repo'da saqlanmaydi).
+User'ning lokal MinIO (S3 API `http://localhost:9000`, `admin`)ga qarshi **ijro etildi va o'tdi** — put/get/stat/
+exists/delete + real SigV4 presigned GET redeem + cross-owner NOT_FOUND + retention purge (backend 108/108, 0 skipped).
+
+**Production bug (jonli testda ochildi):** `S3Presigner` path-style talab qiladi. `pathStyleAccessEnabled`
+bo'lmasa presigned URL `http://bucket.localhost:9000/...` virtual-host'ga uriladi → MinIO **404** qaytaradi.
+`StorageConfiguration.s3Presigner` va IT presigner'iga `S3Configuration.builder().pathStyleAccessEnabled(true)`
+qo'shildi. (AWS SDK v2 S3 PUT shuningdek `aws-chunked`+CRC32 framing qo'shadi; stub testda
+`chunkedEncodingEnabled(false)` ishlatildi — jonli MinIO framing'ni to'g'ri qaytaradi, shuning uchun IT'da kerak emas.)
+
+## Keyingi qadamlar
+
+- MI-114 build API artifact upload/download shu adapter ustida quriladi; MI-140 project source objects.
 
 **Mobil — `KtorProjectApi` (feature/sync, ktor-client 3.1.1):** MI-141 `ProjectApi` portini MI-140
 `/api/v1/projects` REST API'siga ulaydi (Bearer token, `list` = projects + har biri uchun source, `push` =
