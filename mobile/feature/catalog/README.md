@@ -9,7 +9,9 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 |---|---|---|
 | `Board`/`BoardOption`/`PackageVersion`/`BoardPage` domain | Board.kt | ha |
 | `BoardApi` port + `CatalogUnavailableException` | BoardApi.kt | (transport almashtiriladigan) |
+| `KtorBoardApi` (ktor-client 3.1.1, CIO + kotlinx-serialization) | KtorBoardApi.kt / BoardDto.kt | ha (6 test, MockEngine) |
 | `BoardCache` port + `InMemoryBoardCache` | BoardCache.kt | ha |
+| `SqlDelightBoardCache` (core/db `board` jadvali) | SqlDelightBoardCache.kt | ha (4 test, + integration) |
 | `BoardRepository` (network + cached fallback) | BoardRepository.kt | ha (6 test) |
 | `DemoBoardApi` (backend seed bilan) | DemoBoardApi.kt | dolayin |
 | `BoardSelection` (`ProjectDraft` + validatsiya) | BoardSelection.kt | ha (3 test) |
@@ -23,8 +25,11 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 
 ## Cheklovlar / keyingi qadamlar
 
-- Real transport: `BoardApi` Ktor HTTP client (`/api/v1/boards`, MI-041) — hozir `DemoBoardApi`.
-- `BoardCache` SQLDelight (core/db) bilan persistensiyasi — hozir in-memory.
+- AppGraph production wiring: platform `SqlDriver` factory + `KtorBoardApi(baseUrl)` injection — hozir
+  `DemoBoardApi` + `InMemoryBoardCache` default (server'siz ishlaydi); `KtorBoardApi.create(baseUrl)` va
+  `SqlDelightBoardCache(db)` tayyor, faqat ulash qoldi.
 - UI'da board option muharriri va to'liq project-draft integratsiyasi (MI-020 domain kutilmoqda).
-- iOS: modul common-only va iOS main+test compile bo'ladi; `shared` iOS buildi `feature/usb`dagi `.format()`
-  (JVM-only) tufayli alohida holat (EPIC07 cheklovi, MI-042'ga tegishli emas).
+- iOS: `KtorBoardApi`/`SqlDelightBoardCache` common + `catalog` iOS **main** compile clean. iOS **test**
+  source seti `JdbcSqliteDriver` (JVM-only) tufayli compile bo'lmaydi — bu `feature/sync` bilan bir xil
+  repo-wide holat; tekshiruv gate'i android host testlari + `assembleDebug`. `shared` iOS buildi esa
+  `feature/usb`dagi `.format()` (JVM-only) tufayli alohida yiqiladi (EPIC07 cheklovi, catalog'ga tegishli emas).

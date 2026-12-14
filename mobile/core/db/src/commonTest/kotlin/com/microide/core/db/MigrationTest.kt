@@ -45,6 +45,34 @@ class MigrationTest {
         driver.close()
     }
 
+    @Test
+    fun migrationV1toV3AddsBoardCacheTable() {
+        val driver = JdbcSqliteDriver(IN_MEMORY)
+        driver.execute(
+            null,
+            """
+            CREATE TABLE project(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+            0,
+        )
+        driver.execute(null, "PRAGMA user_version = 1", 0)
+
+        // Applies 1.sqm (project.boardFqbn) then 2.sqm (board cache table) in one migration (MI-042 follow-up).
+        MicroIdeDatabase.Schema.migrate(driver, 1, 3)
+
+        val db = MicroIdeDatabase(driver)
+        assertEquals(0L, db.boardQueries.count().executeAsOne())
+        db.boardQueries.upsert("arduino:avr:uno", "Arduino Uno", "arduino:avr", "1.8.8", "ARDUINO_STK500", "[]")
+        assertEquals(1L, db.boardQueries.count().executeAsOne())
+        assertEquals("Arduino Uno", db.boardQueries.byFqbn("arduino:avr:uno").executeAsOne().name)
+
+        driver.close()
+    }
+
     private companion object {
         const val IN_MEMORY = "jdbc:sqlite:"
     }

@@ -1,0 +1,28 @@
+-- MI-042 follow-up: board catalog cache table backing SqlDelightBoardCache (offline fallback).
+-- options_json stores the board's configurable options as a JSON array (encoded by feature/catalog, which
+-- owns the domain/serialization); core/db keeps the schema transport-agnostic.
+
+CREATE TABLE board (
+    fqbn TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    package_id TEXT NOT NULL,
+    package_version TEXT NOT NULL,
+    upload_protocol TEXT NOT NULL,
+    options_json TEXT NOT NULL
+);
+
+selectAll:
+SELECT * FROM board;
+
+byFqbn:
+SELECT * FROM board WHERE fqbn = ?;
+
+upsert:
+INSERT OR REPLACE INTO board(fqbn, name, package_id, package_version, upload_protocol, options_json)
+VALUES (?, ?, ?, ?, ?, ?);
+
+deleteAll:
+DELETE FROM board;
+
+count:
+SELECT COUNT(*) FROM board;

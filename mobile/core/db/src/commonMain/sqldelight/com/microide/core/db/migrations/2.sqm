@@ -1,0 +1,9 @@
+-- Migration from schema version 2 to 3: add the board catalog cache table (MI-042 follow-up).
+CREATE TABLE board(
+    fqbn TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    package_id TEXT NOT NULL,
+    package_version TEXT NOT NULL,
+    upload_protocol TEXT NOT NULL,
+    options_json TEXT NOT NULL
+);
