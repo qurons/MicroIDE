@@ -24,6 +24,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.common)
+            implementation(projects.core.db)
             implementation(projects.feature.editor)
             implementation(projects.feature.usb)
             implementation(projects.feature.buildflow)
@@ -38,6 +39,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.sqldelight.sqlite.driver)
         }
     }
 }

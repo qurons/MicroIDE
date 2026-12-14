@@ -25,9 +25,10 @@ tanlash. Offline'ga chidamli — serverga erisholmasa oxirgi cache'langan snapsh
 
 ## Cheklovlar / keyingi qadamlar
 
-- AppGraph production wiring: platform `SqlDriver` factory + `KtorBoardApi(baseUrl)` injection — hozir
-  `DemoBoardApi` + `InMemoryBoardCache` default (server'siz ishlaydi); `KtorBoardApi.create(baseUrl)` va
-  `SqlDelightBoardCache(db)` tayyor, faqat ulash qoldi.
+- AppGraph production wiring (MI-042fw): `shared/AppGraph` endi `database` (platform `DriverFactory` →
+  `SqlDelightBoardCache`) va `boardApiBaseUrl` (→ `KtorBoardApi`) oladi; Android `MainActivity` real driver
+  injektlaydi. Hozirgi default demo `DemoBoardApi` (baseUrl berilmasa) — production uchun `boardApiBaseUrl`
+  kalibrlash qoldi.
 - UI'da board option muharriri va to'liq project-draft integratsiyasi (MI-020 domain kutilmoqda).
 - iOS: `KtorBoardApi`/`SqlDelightBoardCache` common + `catalog` iOS **main** compile clean. iOS **test**
   source seti `JdbcSqliteDriver` (JVM-only) tufayli compile bo'lmaydi — bu `feature/sync` bilan bir xil

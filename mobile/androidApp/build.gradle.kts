@@ -46,6 +46,7 @@ android {
 
 dependencies {
     implementation(projects.shared)
+    implementation(projects.core.db) // MI-042f: platform SQLDelight DriverFactory injected into AppGraph
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
 
