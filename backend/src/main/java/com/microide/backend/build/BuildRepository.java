@@ -12,7 +12,11 @@ public interface BuildRepository {
 
     Optional<BuildJob> findByIdempotencyKey(String ownerId, String idempotencyKey);
 
-    void appendLog(String buildId, BuildLog log);
+    /** Appends a log line; the store assigns a monotonic, per-build sequence id (MI-115). */
+    void appendLog(String buildId, String level, String message);
 
     List<BuildLog> logs(String buildId);
+
+    /** Log lines with sequence id greater than {@code afterSeq} — used for SSE reconnect/replay (MI-115). */
+    List<BuildLog> logsSince(String buildId, long afterSeq);
 }

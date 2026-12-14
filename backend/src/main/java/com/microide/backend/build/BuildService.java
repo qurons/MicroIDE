@@ -118,8 +118,7 @@ public class BuildService {
     }
 
     public void appendLog(String id, String level, String message) {
-        int seq = repository.logs(id).size();
-        repository.appendLog(id, new BuildLog(seq, Instant.now(), level, message));
+        repository.appendLog(id, level, message);
     }
 
     private static String artifactKey(String id) {

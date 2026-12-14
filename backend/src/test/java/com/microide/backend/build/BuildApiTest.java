@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,11 +13,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** MI-114: build REST API — create/get/cancel/logs/artifact, idempotency and ownership checks. */
 @SpringBootTest
@@ -133,5 +137,24 @@ class BuildApiTest {
                         .header(USER, "alice")
                         .content(json.writeValueAsString(new CreateBuildRequest("", "proj-1/main.ino"))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void sseStreamResumesAfterLastEventId() throws Exception {
+        String id = idOf(create("alice", "k-sse")); // seq 0 = "build queued"
+        service.appendLog(id, "INFO", "compiling"); // seq 1
+        service.appendLog(id, "INFO", "linking");   // seq 2
+
+        MvcResult result = mvc.perform(get("/api/v1/builds/" + id + "/logs/stream")
+                        .header(USER, "alice")
+                        .header("Last-Event-ID", "0")
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andReturn();
+        if (result.getRequest().isAsyncStarted()) {
+            result = mvc.perform(asyncDispatch(result)).andReturn();
+        }
+        String body = result.getResponse().getContentAsString();
+        assertTrue(body.contains("compiling") && body.contains("linking"), body);
+        assertFalse(body.contains("build queued"), "events <= Last-Event-ID must not be replayed: " + body);
     }
 }
