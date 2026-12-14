@@ -11,6 +11,7 @@ import com.microide.core.db.MicroIdeDatabase
 import com.microide.feature.build.api.BuildApi
 import com.microide.feature.build.api.BuildApiUnavailableException
 import com.microide.feature.build.api.BuildDto
+import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.api.KtorBuildApi
@@ -25,6 +26,12 @@ import com.microide.feature.catalog.InMemoryBoardCache
 import com.microide.feature.catalog.KtorBoardApi
 import com.microide.feature.catalog.ProjectDraft
 import com.microide.feature.catalog.SqlDelightBoardCache
+import com.microide.feature.catalog.library.DemoLibraryApi
+import com.microide.feature.catalog.library.InMemoryLibraryCache
+import com.microide.feature.catalog.library.KtorLibraryApi
+import com.microide.feature.catalog.library.LibraryApi
+import com.microide.feature.catalog.library.LibraryRepository
+import com.microide.feature.catalog.library.ProjectLibraryManager
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.sync.InMemoryLocalProjectStore
@@ -61,6 +68,7 @@ class AppGraph(
     private val boardApiOverride: BoardApi? = null,
     private val boardCacheOverride: BoardCache? = null,
     val tokenStore: SecureTokenStore = InMemorySecureTokenStore(),
+    private val libraryApiOverride: LibraryApi? = null,
 ) {
     /**
      * Serial monitor controller. Backed by [EchoLoopbackTransport] for the PoC (no USB host in CI);
@@ -85,7 +93,12 @@ class AppGraph(
             ?: object : BuildApi {
                 private fun unavailable(): Nothing =
                     throw BuildApiUnavailableException("backend baseUrl not configured")
-                override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?): BuildDto = unavailable()
+                override suspend fun create(
+                    boardFqbn: String,
+                    sourceRef: String,
+                    idempotencyKey: String?,
+                    lockedDependencies: List<BuildLockedDependency>,
+                ): BuildDto = unavailable()
                 override suspend fun status(buildId: String): BuildDto = unavailable()
                 override suspend fun logs(buildId: String): List<BuildLogDto> = unavailable()
                 override suspend fun cancel(buildId: String): Unit = unavailable()
@@ -133,6 +146,15 @@ class AppGraph(
         val cache = boardCacheOverride ?: database?.let { SqlDelightBoardCache(it) } ?: InMemoryBoardCache()
         BoardRepository(api, cache)
     }
+
+    /** Library catalog (MI-132): Ktor against `/api/v1/libraries` when baseUrl set, else Demo + cache. */
+    val libraryRepository: LibraryRepository by lazy {
+        val api = libraryApiOverride ?: boardApiBaseUrl?.let { KtorLibraryApi.create(it) } ?: DemoLibraryApi()
+        LibraryRepository(api, InMemoryLibraryCache())
+    }
+
+    /** Active project dependency manager producing the resolved lockfile forwarded to cloud builds (MI-132). */
+    val libraryManager: ProjectLibraryManager by lazy { ProjectLibraryManager(libraryRepository) }
 
     private val _activeProjectDraft = MutableStateFlow(ProjectDraft(id = "draft-1", name = "Untitled Sketch"))
 

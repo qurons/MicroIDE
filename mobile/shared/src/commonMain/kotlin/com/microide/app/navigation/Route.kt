@@ -9,4 +9,5 @@ sealed interface Route {
     data object Build : Route
     data object Files : Route
     data object Boards : Route
+    data object Libraries : Route
 }

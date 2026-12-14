@@ -3,6 +3,7 @@ package com.microide.feature.build.workflow
 import com.microide.feature.build.api.BuildApi
 import com.microide.feature.build.api.BuildApiUnavailableException
 import com.microide.feature.build.api.BuildDto
+import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.Stk500Uploader
@@ -25,8 +26,15 @@ class BuildWorkflowTest {
         private val createFails: Boolean = false,
     ) : BuildApi {
         private var i = 0
-        override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?): BuildDto {
+        var lastLockedDependencies: List<BuildLockedDependency> = emptyList()
+        override suspend fun create(
+            boardFqbn: String,
+            sourceRef: String,
+            idempotencyKey: String?,
+            lockedDependencies: List<BuildLockedDependency>,
+        ): BuildDto {
             if (createFails) throw BuildApiUnavailableException("no network")
+            lastLockedDependencies = lockedDependencies
             return create
         }
 
@@ -109,8 +117,12 @@ class BuildWorkflowTest {
         val seenAfter = mutableListOf<Long?>()
         val api = object : BuildApi {
             private var polls = 0
-            override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?) =
-                BuildDto("b-inc", "QUEUED")
+            override suspend fun create(
+                boardFqbn: String,
+                sourceRef: String,
+                idempotencyKey: String?,
+                lockedDependencies: List<BuildLockedDependency>,
+            ) = BuildDto("b-inc", "QUEUED")
             override suspend fun status(buildId: String) = when (polls++) {
                 0 -> BuildDto(buildId, "RUNNING")
                 else -> BuildDto(buildId, "FAILED", "linker error")
@@ -142,8 +154,12 @@ class BuildWorkflowTest {
     @Test
     fun midBuildNetworkDropTransitionsToOffline() = runTest {
         val api = object : BuildApi {
-            override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?) =
-                BuildDto("b-drop", "QUEUED")
+            override suspend fun create(
+                boardFqbn: String,
+                sourceRef: String,
+                idempotencyKey: String?,
+                lockedDependencies: List<BuildLockedDependency>,
+            ) = BuildDto("b-drop", "QUEUED")
             override suspend fun status(buildId: String): BuildDto =
                 throw BuildApiUnavailableException("connection reset")
             override suspend fun logs(buildId: String) = listOf(BuildLogDto(0, "INFO", "queued"))
@@ -154,5 +170,22 @@ class BuildWorkflowTest {
         workflow.start("esp32:esp32:esp32s3", "src/main.ino", "k6")
 
         assertIs<BuildWorkflowState.Offline>(workflow.state.value)
+    }
+
+    @Test
+    fun buildRequestForwardsLockedDependenciesToBuildApi() = runTest {
+        val api = ScriptedBuildApi(
+            create = BuildDto("b-lock", "QUEUED"),
+            statuses = listOf(BuildDto("b-lock", "SUCCEEDED")),
+            logs = emptyList(),
+            artifact = ByteArray(16),
+        )
+        val lock = listOf(BuildLockedDependency("arduinojson", "7.2.0", "sha-720"))
+        val workflow = BuildWorkflow(api, registry(), delay = { })
+
+        workflow.start("esp32:esp32:esp32s3", "project/sketch.ino", "k7", lock)
+
+        assertIs<BuildWorkflowState.Succeeded>(workflow.state.value)
+        assertEquals(lock, api.lastLockedDependencies)
     }
 }

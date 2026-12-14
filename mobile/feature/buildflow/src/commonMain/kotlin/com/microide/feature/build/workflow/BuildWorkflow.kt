@@ -2,6 +2,7 @@ package com.microide.feature.build.workflow
 
 import com.microide.feature.build.api.BuildApi
 import com.microide.feature.build.api.BuildApiUnavailableException
+import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
 import com.microide.feature.usb.upload.Stk500Uploader
@@ -31,10 +32,15 @@ class BuildWorkflow(
 
     private var currentId: String? = null
 
-    suspend fun start(boardFqbn: String, sourceRef: String, idempotencyKey: String?) {
+    suspend fun start(
+        boardFqbn: String,
+        sourceRef: String,
+        idempotencyKey: String?,
+        lockedDependencies: List<BuildLockedDependency> = emptyList(),
+    ) {
         _state.value = BuildWorkflowState.Submitting
         try {
-            val created = api.create(boardFqbn, sourceRef, idempotencyKey)
+            val created = api.create(boardFqbn, sourceRef, idempotencyKey, lockedDependencies)
             currentId = created.id
 
             var status = created

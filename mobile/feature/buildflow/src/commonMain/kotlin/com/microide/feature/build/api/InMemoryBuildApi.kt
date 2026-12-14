@@ -16,7 +16,12 @@ class InMemoryBuildApi(
     private val builds = MutableStateFlow<Map<String, Int>>(emptyMap()) // id -> poll count
     private var nextId = 0
 
-    override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?): BuildDto {
+    override suspend fun create(
+        boardFqbn: String,
+        sourceRef: String,
+        idempotencyKey: String?,
+        lockedDependencies: List<BuildLockedDependency>,
+    ): BuildDto {
         val id = "local-build-${++nextId}"
         builds.value = builds.value + (id to 0)
         return BuildDto(id, "QUEUED")

@@ -12,8 +12,10 @@ import com.microide.app.di.LocalAppGraph
 import com.microide.app.home.HomeScreen
 import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
+import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.ui.BuildScreen
 import com.microide.feature.catalog.BoardBrowserScreen
+import com.microide.feature.catalog.library.LibraryManagerScreen
 import com.microide.feature.editor.lab.EditorLabScreen
 import com.microide.feature.files.FileExplorerScreen
 import com.microide.feature.usb.lab.UsbLabScreen
@@ -45,7 +47,16 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
         Route.EditorLab -> EditorLabScreen(onBack = { navigator.back() }, darkTheme = dark)
         Route.UsbLab -> UsbLabScreen(onBack = { navigator.back() })
         Route.SerialMonitor -> SerialMonitorScreen(monitor = graph.serialMonitor, onBack = { navigator.back() })
-        Route.Build -> BuildScreen(workflow = graph.buildWorkflow, onBack = { navigator.back() })
+        Route.Build -> {
+            val deps by graph.libraryManager.state.collectAsState()
+            val locked = deps.lockfile?.packages.orEmpty()
+                .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
+            BuildScreen(
+                workflow = graph.buildWorkflow,
+                onBack = { navigator.back() },
+                lockedDependencies = locked,
+            )
+        }
         Route.Files -> FileExplorerScreen(store = graph.fileStore, onBack = { navigator.back() })
         Route.Boards -> {
             val draft by graph.activeProjectDraft.collectAsState()
@@ -59,6 +70,11 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
                 },
             )
         }
+        Route.Libraries -> LibraryManagerScreen(
+            repository = graph.libraryRepository,
+            manager = graph.libraryManager,
+            onBack = { navigator.back() },
+        )
     }
 }
 
@@ -69,5 +85,6 @@ private fun routeForId(id: String): Route? = when (id) {
     "build" -> Route.Build
     "files" -> Route.Files
     "boards" -> Route.Boards
+    "libraries" -> Route.Libraries
     else -> null
 }

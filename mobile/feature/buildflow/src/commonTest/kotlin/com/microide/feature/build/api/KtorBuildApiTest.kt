@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
@@ -42,21 +43,29 @@ class KtorBuildApiTest {
         )
 
     @Test
-    fun createSendsBearerAndIdempotencyKey() = runTest {
-        val buildApi = api {
+    fun createSendsBearerIdempotencyKeyAndLockedDependencies() = runTest {
+        var sentBody = ""
+        val buildApi = api { req ->
+            sentBody = (req.body as? TextContent)?.text ?: ""
             respond(
                 """{"id":"b-1","ownerId":"alice","boardFqbn":"esp32:esp32:esp32s3","sourceRef":"proj/main.ino","status":"QUEUED"}""",
                 HttpStatusCode.Created,
                 jsonHeaders,
             )
         }
-        val created = buildApi.create("esp32:esp32:esp32s3", "proj/main.ino", "idem-1")
+        val created = buildApi.create(
+            "esp32:esp32:esp32s3",
+            "proj/main.ino",
+            "idem-1",
+            listOf(BuildLockedDependency("arduinojson", "7.2.0", "sha-720")),
+        )
         assertEquals("b-1", created.id)
         assertEquals("QUEUED", created.status)
         assertEquals("POST", seen.single().first)
         assertTrue(seen.single().second.endsWith("/api/v1/builds"))
         assertEquals("Bearer jwt-abc", seen.single().third["Authorization"])
         assertEquals("idem-1", seen.single().third["Idempotency-Key"])
+        assertTrue(sentBody.contains("arduinojson") && sentBody.contains("7.2.0"), sentBody)
     }
 
     @Test

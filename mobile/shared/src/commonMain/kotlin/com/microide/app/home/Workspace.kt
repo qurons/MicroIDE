@@ -24,6 +24,7 @@ object Workspace {
         WorkspaceFeature("serial", "Serial Monitor", "RX/TX, baud rate, ASCII/HEX (Monitor Lab PoC)", "EPIC 07", FeatureStatus.IN_DEVELOPMENT),
         WorkspaceFeature("upload", "Firmware Upload", "Flash firmware to the board", "EPIC 07", FeatureStatus.PLANNED),
         WorkspaceFeature("boards", "Board Manager", "Boards, platforms and versions (Browser PoC)", "EPIC 04", FeatureStatus.IN_DEVELOPMENT),
+        WorkspaceFeature("libraries", "Libraries", "Search, install and lock dependencies (MI-132)", "EPIC 08", FeatureStatus.IN_DEVELOPMENT),
     )
 
     fun byStatus(status: FeatureStatus): List<WorkspaceFeature> = features.filter { it.status == status }

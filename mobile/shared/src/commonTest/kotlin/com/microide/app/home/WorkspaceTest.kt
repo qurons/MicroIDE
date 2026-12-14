@@ -13,9 +13,9 @@ class WorkspaceTest {
     }
 
     @Test
-    fun coversAllEightCoreCapabilities() {
+    fun coversAllCoreCapabilities() {
         val ids = Workspace.features.map { it.id }.toSet()
-        assertEquals(setOf("projects", "editor", "files", "build", "devices", "serial", "upload", "boards"), ids)
+        assertEquals(setOf("projects", "editor", "files", "build", "devices", "serial", "upload", "boards", "libraries"), ids)
     }
 
     @Test

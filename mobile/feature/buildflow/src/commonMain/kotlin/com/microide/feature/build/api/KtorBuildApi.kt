@@ -32,14 +32,25 @@ class KtorBuildApi(
     private val token: String,
 ) : BuildApi {
 
-    override suspend fun create(boardFqbn: String, sourceRef: String, idempotencyKey: String?): BuildDto = guard {
+    override suspend fun create(
+        boardFqbn: String,
+        sourceRef: String,
+        idempotencyKey: String?,
+        lockedDependencies: List<BuildLockedDependency>,
+    ): BuildDto = guard {
         client.post("$baseUrl/builds") {
             authorize()
             if (!idempotencyKey.isNullOrBlank()) {
                 header("Idempotency-Key", idempotencyKey)
             }
             contentType(ContentType.Application.Json)
-            setBody(CreateBuildBody(boardFqbn, sourceRef))
+            setBody(
+                CreateBuildBody(
+                    boardFqbn = boardFqbn,
+                    sourceRef = sourceRef,
+                    lockedDependencies = lockedDependencies.map { LockedDependencyWire(it.libraryId, it.version, it.sha256) },
+                ),
+            )
         }.body<BuildJobWire>().toDto()
     }
 
@@ -110,7 +121,14 @@ class KtorBuildApi(
 }
 
 @Serializable
-private data class CreateBuildBody(val boardFqbn: String, val sourceRef: String)
+private data class LockedDependencyWire(val libraryId: String, val version: String, val sha256: String)
+
+@Serializable
+private data class CreateBuildBody(
+    val boardFqbn: String,
+    val sourceRef: String,
+    val lockedDependencies: List<LockedDependencyWire> = emptyList(),
+)
 
 @Serializable
 private data class BuildJobWire(

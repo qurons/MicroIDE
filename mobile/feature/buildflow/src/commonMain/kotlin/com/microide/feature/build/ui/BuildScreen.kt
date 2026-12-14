@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.build.workflow.BuildWorkflowState
 import kotlinx.coroutines.launch
@@ -40,7 +41,11 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BuildScreen(workflow: BuildWorkflow, onBack: () -> Unit) {
+fun BuildScreen(
+    workflow: BuildWorkflow,
+    onBack: () -> Unit,
+    lockedDependencies: List<BuildLockedDependency> = emptyList(),
+) {
     val scope = rememberCoroutineScope()
     val state by workflow.state.collectAsState()
     var board by remember { mutableStateOf(BOARDS.first()) }
@@ -62,11 +67,23 @@ fun BuildScreen(workflow: BuildWorkflow, onBack: () -> Unit) {
                     FilterChip(selected = b == board, onClick = { board = b }, label = { Text(b.substringAfterLast(':')) })
                 }
             }
+            if (lockedDependencies.isNotEmpty()) {
+                Text(
+                    "Locked dependencies (${lockedDependencies.size}): " +
+                        lockedDependencies.joinToString { "${it.libraryId}@${it.version}" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
                 Button(
                     enabled = !busy,
-                    onClick = { scope.launch { workflow.start(board, "project/sketch.ino", "mobile-$board") } },
+                    onClick = {
+                        scope.launch {
+                            workflow.start(board, "project/sketch.ino", "mobile-$board", lockedDependencies)
+                        }
+                    },
                 ) { Text(if (busy) "Building…" else "Build") }
                 TextButton(enabled = busy, onClick = { scope.launch { workflow.cancel() } }) { Text("Cancel") }
             }
