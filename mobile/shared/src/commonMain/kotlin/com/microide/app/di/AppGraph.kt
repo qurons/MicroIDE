@@ -6,6 +6,8 @@ import com.microide.core.common.logging.NoOpLogger
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.workflow.BuildWorkflow
+import com.microide.feature.files.InMemoryProjectFileStore
+import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.usb.monitor.SerialMonitor
 import com.microide.feature.usb.serial.EchoLoopbackTransport
 
@@ -32,6 +34,9 @@ class AppGraph(
      * server; production injects a Ktor HTTP client against the MI-114 Build API.
      */
     val buildWorkflow: BuildWorkflow by lazy { BuildWorkflow(InMemoryBuildApi()) }
+
+    /** Project file store (MI-022). In-memory for the PoC; real app-private/SAF storage lands with MI-021. */
+    val fileStore: ProjectFileStore by lazy { InMemoryProjectFileStore() }
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> {

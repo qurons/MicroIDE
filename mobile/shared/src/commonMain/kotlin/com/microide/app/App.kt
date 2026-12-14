@@ -14,6 +14,7 @@ import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
 import com.microide.feature.build.ui.BuildScreen
 import com.microide.feature.editor.lab.EditorLabScreen
+import com.microide.feature.files.FileExplorerScreen
 import com.microide.feature.usb.lab.UsbLabScreen
 import com.microide.feature.usb.monitor.SerialMonitorScreen
 
@@ -44,6 +45,7 @@ private fun NavHost(navigator: Navigator, graph: AppGraph, dark: Boolean) {
         Route.UsbLab -> UsbLabScreen(onBack = { navigator.back() })
         Route.SerialMonitor -> SerialMonitorScreen(monitor = graph.serialMonitor, onBack = { navigator.back() })
         Route.Build -> BuildScreen(workflow = graph.buildWorkflow, onBack = { navigator.back() })
+        Route.Files -> FileExplorerScreen(store = graph.fileStore, onBack = { navigator.back() })
     }
 }
 
@@ -52,5 +54,6 @@ private fun routeForId(id: String): Route? = when (id) {
     "devices" -> Route.UsbLab
     "serial" -> Route.SerialMonitor
     "build" -> Route.Build
+    "files" -> Route.Files
     else -> null
 }
