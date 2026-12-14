@@ -14,3 +14,10 @@ management:
   endpoint:
     health:
       show-details: always
+microide:
+  auth:
+    # Dev-only placeholder. In staging/prod set MICROIDE_JWT_SECRET from a secrets manager (MI-151), or switch
+    # TokenService verification to a managed OIDC provider's JWKS (MI-103 production path).
+    jwt-secret: ${MICROIDE_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    access-ttl-seconds: ${MICROIDE_ACCESS_TTL:300}
+    refresh-ttl-seconds: ${MICROIDE_REFRESH_TTL:1209600}
