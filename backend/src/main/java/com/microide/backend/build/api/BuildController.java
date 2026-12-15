@@ -10,9 +10,13 @@ import com.microide.backend.build.BuildLog;
 import com.microide.backend.build.BuildService;
 import com.microide.backend.build.CreateBuildRequest;
 import com.microide.backend.build.stream.BuildLogStreamer;
+import com.microide.backend.build.worker.BuildJobSpec;
+import com.microide.backend.queue.JobQueue;
 import com.microide.backend.shared.web.ApiPaths;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,11 +47,18 @@ class BuildController {
     private final BuildService service;
     private final BuildLogStreamer streamer;
     private final AuditLogger audit;
+    private final JobQueue queue;
 
     BuildController(BuildService service, BuildLogStreamer streamer, AuditLogger audit) {
+        this(service, streamer, audit, null);
+    }
+
+    @Autowired
+    BuildController(BuildService service, BuildLogStreamer streamer, AuditLogger audit, JobQueue queue) {
         this.service = service;
         this.streamer = streamer;
         this.audit = audit;
+        this.queue = queue;
     }
 
     @PostMapping
@@ -57,6 +68,10 @@ class BuildController {
             HttpServletRequest httpRequest) {
         String userId = principal(httpRequest).userId();
         BuildJob job = service.create(userId, idempotencyKey, request);
+        if (queue != null && queue.find(job.id()).isEmpty()) {
+            BuildJobSpec spec = new BuildJobSpec(userId, job.boardFqbn(), job.sourceRef(), job.correlationId());
+            queue.enqueue(job.id(), "build", spec.encode(), 3, Instant.now());
+        }
         audit.record(userId, "build.create", "build", job.id(), AuditEvent.AuditOutcome.SUCCESS);
         return ResponseEntity.status(HttpStatus.CREATED).body(job);
     }
