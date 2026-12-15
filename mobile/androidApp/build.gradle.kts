@@ -3,10 +3,10 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-// MI-042fw: backend board API base URL. Override with -PbackendBaseUrl=... (e.g. a real host).
-// Default is the Android emulator's host loopback (10.0.2.2) → Spring Boot on :8080 under /api/v1.
+// MI-042fw: backend API base URL. Defaults to production HTTPS (`https://microide.mosin.uz/api/v1`).
+// Override with -PbackendBaseUrl=http://10.0.2.2:8080/api/v1 for local emulator development.
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl")
-    .getOrElse("http://10.0.2.2:8080/api/v1")
+    .getOrElse("https://microide.mosin.uz/api/v1")
 
 android {
     namespace = "com.microide.android"

@@ -38,7 +38,7 @@ fun MainViewController(onDarkThemeChanged: (Boolean) -> Unit = {}): UIViewContro
     }
     val backendBaseUrl = (NSBundle.mainBundle.objectForInfoDictionaryKey("MicroIdeBackendBaseUrl") as? String)
         ?.takeIf { it.isNotBlank() }
-        ?: "http://localhost:8080/api/v1"
+        ?: "https://microide.mosin.uz/api/v1"
 
     val graph = AppGraph(
         database = newDatabase(DriverFactory()),
