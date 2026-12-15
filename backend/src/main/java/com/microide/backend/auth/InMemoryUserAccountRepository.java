@@ -1,6 +1,8 @@
 package com.microide.backend.auth;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,6 +41,19 @@ public class InMemoryUserAccountRepository implements UserAccountRepository {
         return byId.values().stream()
                 .filter(u -> u.username().equalsIgnoreCase(normalizedUsername))
                 .findFirst();
+    }
+
+    @Override
+    public long count() {
+        return byId.size();
+    }
+
+    @Override
+    public List<UserAccount> listRecent(int limit) {
+        return byId.values().stream()
+                .sorted(Comparator.comparing(UserAccount::createdAt).reversed())
+                .limit(Math.max(1, limit))
+                .toList();
     }
 
     @Override

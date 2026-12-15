@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="uz" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MicroIDE — Obsidian Studio Console & Admin</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230B101A'/%3E%3Crect x='28' y='28' width='52' height='52' rx='10' fill='%23131A27' stroke='%2338BDF8' stroke-width='3'/%3E%3Ccircle cx='40' cy='40' r='3.2' fill='%2334D399'/%3E%3Cpath d='M46 47L39 54L46 61M57 45L51 63M62 47L69 54L62 61' stroke='%2338BDF8' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 108 108" width="38" height="38">
+            <defs>
+              <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+                <stop offset="0%" stop-color="#1C2C46" />
+                <stop offset="100%" stop-color="#0B101A" />
+              </radialGradient>
+            </defs>
+            <rect width="108" height="108" rx="24" fill="url(#bg)" />
+            <g fill="#38BDF8">
+              <rect x="41" y="18" width="5" height="10" rx="2" />
+              <rect x="51.5" y="18" width="5" height="10" rx="2" />
+              <rect x="62" y="18" width="5" height="10" rx="2" />
+              <rect x="41" y="80" width="5" height="10" rx="2" />
+              <rect x="51.5" y="80" width="5" height="10" rx="2" fill="#34D399" />
+              <rect x="62" y="80" width="5" height="10" rx="2" />
+              <rect x="18" y="41" width="10" height="5" rx="2" />
+              <rect x="18" y="51.5" width="10" height="5" rx="2" />
+              <rect x="18" y="62" width="10" height="5" rx="2" />
+              <rect x="80" y="41" width="10" height="5" rx="2" />
+              <rect x="80" y="51.5" width="10" height="5" rx="2" />
+              <rect x="80" y="62" width="10" height="5" rx="2" />
+            </g>
+            <rect x="28" y="28" width="52" height="52" rx="10" fill="#131A27" stroke="#38BDF8" stroke-width="2.5" />
+            <rect x="35" y="35" width="38" height="38" rx="6" fill="#0B0F17" stroke="#26354C" stroke-width="1.2" />
+            <circle cx="41" cy="41" r="2.4" fill="#34D399" />
+            <path d="M47 48L41 54L47 60" stroke="#38BDF8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <path d="M57 46L51 62" stroke="#34D399" stroke-width="3.2" stroke-linecap="round" fill="none" />
+            <path d="M61 48L67 54L61 60" stroke="#38BDF8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">MicroIDE</div>
+          <div class="brand-sub" data-i18n="subtitle">Cloud Studio &amp; Admin</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="sidebarNav">
+        <button class="nav-item active" data-tab="overview">
+          <span class="nav-icon">◈</span><span data-i18n="navOverview">Overview &amp; Admin</span>
+        </button>
+        <button class="nav-item" data-tab="builds">
+          <span class="nav-icon">⚡</span><span data-i18n="navBuilds">Cloud Builds</span>
+        </button>
+        <button class="nav-item" data-tab="catalog">
+          <span class="nav-icon">⬡</span><span data-i18n="navCatalog">Boards &amp; Libraries</span>
+        </button>
+        <button class="nav-item" data-tab="profile">
+          <span class="nav-icon">◉</span><span data-i18n="navProfile">Account &amp; Profile</span>
+        </button>
+        <button class="nav-item" data-tab="api">
+          <span class="nav-icon">&lt;/&gt;</span><span data-i18n="navApi">API Explorer</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="health-badge" id="healthBadge">
+          <span class="dot"></span>
+          <span id="healthText">Checking…</span>
+        </div>
+        <div class="meta-mono" id="serviceVersion">v0.1.0</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Overview &amp; Admin</h1>
+          <p class="muted" id="pageSub" data-i18n="pageSub">Real-time backend health, users, and firmware build telemetry</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="seg" role="group" aria-label="Language">
+            <button class="seg-btn" data-lang="uz">UZ</button>
+            <button class="seg-btn" data-lang="ru">RU</button>
+            <button class="seg-btn" data-lang="en">EN</button>
+          </div>
+          <button class="icon-btn" id="themeToggle" title="Toggle Dark/Light">☀</button>
+          <button class="user-pill" id="userPill">
+            <span class="avatar" id="topAvatar">?</span>
+            <span id="topUserName" data-i18n="signInCta">Sign In</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- TAB 1: OVERVIEW & ADMIN -->
+      <section class="tab-panel active" id="tab-overview">
+        <div class="kpi-grid">
+          <div class="card kpi">
+            <div class="kpi-label" data-i18n="kpiHealth">Backend Readiness</div>
+            <div class="kpi-value emerald" id="kpiHealthVal">—</div>
+            <div class="kpi-meta" id="kpiInfraMeta">PostgreSQL · MinIO · Worker</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label" data-i18n="kpiUsers">Registered Users</div>
+            <div class="kpi-value cyan" id="kpiUsersVal">—</div>
+            <div class="kpi-meta" data-i18n="kpiUsersMeta">PBKDF2-SHA256 + JWT</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label" data-i18n="kpiBuilds">Cloud Builds</div>
+            <div class="kpi-value" id="kpiBuildsVal">—</div>
+            <div class="kpi-meta" id="kpiCompilerMeta">arduino-cli / sandbox</div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label" data-i18n="kpiCatalog">Boards / Libraries</div>
+            <div class="kpi-value" id="kpiCatalogVal">—</div>
+            <div class="kpi-meta">AVR · ESP32 · Curated</div>
+          </div>
+        </div>
+
+        <div id="adminNotice" class="card banner hidden"></div>
+
+        <div class="two-col" id="adminTables">
+          <div class="card">
+            <div class="card-head">
+              <h2 data-i18n="usersTableTitle">Registered Users</h2>
+              <button class="btn-sm" id="refreshAdminBtn" data-i18n="refresh">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="colUser">Developer</th>
+                    <th data-i18n="colEmail">Email</th>
+                    <th data-i18n="colRoles">Role</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersBody">
+                  <tr><td colspan="3" class="muted" data-i18n="signInAdminHint">Sign in as Admin to view server users.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 data-i18n="buildsTableTitle">Recent Cloud Builds</h2>
+              <span class="pill" id="workerModePill">WORKER</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th data-i18n="colBoard">Board FQBN</th>
+                    <th data-i18n="colStatus">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="adminBuildsBody">
+                  <tr><td colspan="3" class="muted" data-i18n="noBuildsYet">No builds yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CLOUD BUILDS -->
+      <section class="tab-panel" id="tab-builds">
+        <div class="two-col">
+          <div class="card">
+            <h2 data-i18n="newBuildTitle">Trigger Cloud Firmware Build</h2>
+            <form id="buildForm" class="form">
+              <label>
+                <span data-i18n="colBoard">Board FQBN</span>
+                <select id="buildBoardSelect"></select>
+              </label>
+              <label>
+                <span data-i18n="sourceRefLabel">Source Sketch Path</span>
+                <input id="buildSourceRef" type="text" value="src/main.ino" required />
+              </label>
+              <button type="submit" class="btn-primary" data-i18n="startBuildBtn">▶ Start Cloud Build</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 data-i18n="myBuildsTitle">My Cloud Builds</h2>
+              <button class="btn-sm" id="refreshBuildsBtn" data-i18n="refresh">Refresh</button>
+            </div>
+            <div id="myBuildsList" class="stack muted">Sign in to view your builds.</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 16px;">
+          <div class="card-head">
+            <h2 data-i18n="buildLogsTitle">Compiler Log Output</h2>
+            <button class="btn-sm hidden" id="downloadArtifactBtn" data-i18n="downloadFirmware">⬇ Download Firmware</button>
+          </div>
+          <pre id="buildLogsPre" class="terminal">// Select or start a build to inspect live compiler logs…</pre>
+        </div>
+      </section>
+
+      <!-- TAB 3: CATALOG -->
+      <section class="tab-panel" id="tab-catalog">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 data-i18n="boardsHeading">Supported Boards</h2>
+              <input id="boardSearch" class="search-input" type="search" placeholder="Search…" />
+            </div>
+            <div id="boardsList" class="stack"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2 data-i18n="librariesHeading">Curated Libraries</h2>
+              <input id="libSearch" class="search-input" type="search" placeholder="Search…" />
+            </div>
+            <div id="librariesList" class="stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PROFILE & AUTH -->
+      <section class="tab-panel" id="tab-profile">
+        <div class="two-col">
+          <div class="card" id="authCard">
+            <div class="seg full" style="margin-bottom: 14px;">
+              <button class="seg-btn active" id="authModeLogin" data-i18n="authSignIn">Sign In</button>
+              <button class="seg-btn" id="authModeRegister" data-i18n="authSignUp">Create Account</button>
+            </div>
+            <form id="authForm" class="form">
+              <div id="registerOnlyFields" class="hidden form">
+                <label>
+                  <span data-i18n="fullNameLabel">Full Name</span>
+                  <input id="authDisplayName" type="text" placeholder="Azizbek Dev" />
+                </label>
+                <label>
+                  <span data-i18n="usernameLabel">Username (@handle)</span>
+                  <input id="authUsername" type="text" placeholder="aziz_iot" />
+                </label>
+              </div>
+              <label>
+                <span id="authEmailLabel" data-i18n="emailOrUserLabel">Email / Username</span>
+                <input id="authEmail" type="text" placeholder="dev@microide.uz" required />
+              </label>
+              <label>
+                <span data-i18n="passwordLabel">Password (min 8 chars)</span>
+                <input id="authPassword" type="password" minlength="8" placeholder="••••••••" required />
+              </label>
+              <div id="authError" class="form-error hidden"></div>
+              <button type="submit" class="btn-primary" id="authSubmitBtn" data-i18n="authSignIn">Sign In</button>
+            </form>
+          </div>
+
+          <div class="card hidden" id="profileCard">
+            <div class="profile-hero">
+              <div class="avatar lg" id="profileAvatar">ED</div>
+              <div>
+                <h2 id="profileDisplayName">—</h2>
+                <div class="mono cyan" id="profileHandle">@user</div>
+                <div class="muted" id="profileEmail"></div>
+              </div>
+              <button class="btn-danger" id="signOutBtn" data-i18n="signOut">Sign Out</button>
+            </div>
+            <form id="profileForm" class="form" style="margin-top: 16px;">
+              <div class="color-row" id="avatarColorPicker"></div>
+              <label>
+                <span data-i18n="fullNameLabel">Full Name</span>
+                <input id="editDisplayName" type="text" required />
+              </label>
+              <label>
+                <span data-i18n="usernameLabel">Username</span>
+                <input id="editUsername" type="text" required />
+              </label>
+              <label>
+                <span data-i18n="roleLabel">Role / Specialty</span>
+                <input id="editRoleTitle" type="text" />
+              </label>
+              <label>
+                <span data-i18n="orgLabel">Organization / Lab</span>
+                <input id="editOrganization" type="text" />
+              </label>
+              <button type="submit" class="btn-primary" data-i18n="saveProfile">Save Cloud Profile</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2 data-i18n="securityTitle">Security Architecture</h2>
+            <ul class="bullet-list">
+              <li data-i18n="secItem1">Passwords hashed with PBKDF2-HMAC-SHA256 (210,000 iterations + unique 128-bit salt).</li>
+              <li data-i18n="secItem2">Short-lived JWT access tokens + single-use rotating refresh tokens persisted in PostgreSQL.</li>
+              <li data-i18n="secItem3">First registered user on a fresh deployment receives initial ADMIN access; subsequent sign-ups get USER role only.</li>
+              <li data-i18n="secItem4">Legacy dev /auth/token endpoint is permanently disabled in production (HTTP 403).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: API EXPLORER -->
+      <section class="tab-panel" id="tab-api">
+        <div class="card">
+          <div class="card-head">
+            <h2 data-i18n="apiExplorerTitle">MicroIDE REST API v1 (OpenAPI)</h2>
+            <div class="row-gap">
+              <button class="btn-sm" id="pingHealthBtn">GET /actuator/health/readiness</button>
+              <button class="btn-sm" id="pingInfoBtn">GET /api/v1/system/info</button>
+            </div>
+          </div>
+          <pre id="apiResponsePre" class="terminal">// Click a quick probe above or inspect the OpenAPI specification below…</pre>
+        </div>
+        <div class="card" style="margin-top: 16px;">
+          <h2 data-i18n="openApiTitle">OpenAPI v1 Specification</h2>
+          <pre id="openApiPre" class="terminal" style="max-height: 460px;">Loading microide-v1.yaml…</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

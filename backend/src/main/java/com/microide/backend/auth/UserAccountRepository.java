@@ -1,5 +1,6 @@
 package com.microide.backend.auth;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +14,10 @@ public interface UserAccountRepository {
     Optional<UserAccount> findByEmail(String normalizedEmail);
 
     Optional<UserAccount> findByUsername(String normalizedUsername);
+
+    long count();
+
+    List<UserAccount> listRecent(int limit);
 
     UserAccount updateProfile(
             UUID id,

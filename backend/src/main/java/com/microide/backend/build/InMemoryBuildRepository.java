@@ -2,6 +2,7 @@ package com.microide.backend.build;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -77,5 +78,22 @@ public class InMemoryBuildRepository implements BuildRepository {
             }
         }
         return result;
+    }
+
+    @Override
+    public List<BuildJob> listByOwner(String ownerId, int limit) {
+        return jobs.values().stream()
+                .filter(j -> ownerId.equals(j.ownerId()))
+                .sorted(Comparator.comparing(BuildJob::createdAt).reversed())
+                .limit(Math.max(1, limit))
+                .toList();
+    }
+
+    @Override
+    public List<BuildJob> listRecent(int limit) {
+        return jobs.values().stream()
+                .sorted(Comparator.comparing(BuildJob::createdAt).reversed())
+                .limit(Math.max(1, limit))
+                .toList();
     }
 }

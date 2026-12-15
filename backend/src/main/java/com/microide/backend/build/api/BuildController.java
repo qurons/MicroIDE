@@ -76,6 +76,11 @@ class BuildController {
         return ResponseEntity.status(HttpStatus.CREATED).body(job);
     }
 
+    @GetMapping
+    List<BuildJob> listMine(HttpServletRequest httpRequest) {
+        return service.listForOwner(principal(httpRequest).userId(), 50);
+    }
+
     @GetMapping("/{id}")
     BuildJob get(@PathVariable String id, HttpServletRequest httpRequest) {
         return service.get(principal(httpRequest).userId(), id);

@@ -19,4 +19,12 @@ public interface BuildRepository {
 
     /** Log lines with sequence id greater than {@code afterSeq} — used for SSE reconnect/replay (MI-115). */
     List<BuildLog> logsSince(String buildId, long afterSeq);
+
+    default List<BuildJob> listByOwner(String ownerId, int limit) {
+        return List.of();
+    }
+
+    default List<BuildJob> listRecent(int limit) {
+        return List.of();
+    }
 }

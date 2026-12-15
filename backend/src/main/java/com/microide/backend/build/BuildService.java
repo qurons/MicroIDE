@@ -69,6 +69,10 @@ public class BuildService {
         return requireOwned(ownerId, id);
     }
 
+    public List<BuildJob> listForOwner(String ownerId, int limit) {
+        return repository.listByOwner(ownerId, limit);
+    }
+
     public BuildJob cancel(String ownerId, String id) {
         BuildJob job = requireOwned(ownerId, id);
         if (job.status().isTerminal()) {

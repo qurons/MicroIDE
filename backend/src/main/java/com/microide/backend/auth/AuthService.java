@@ -46,6 +46,8 @@ public class AuthService {
         }
         String passwordHash = hasher.hash(password);
         Instant now = Instant.now();
+        // First registered user on a fresh server becomes initial ADMIN + USER; all subsequent users get USER only.
+        Set<Role> assignedRoles = users.count() == 0 ? Set.of(Role.USER, Role.ADMIN) : Set.of(Role.USER);
         UserAccount created = users.create(new UserAccount(
                 UUID.randomUUID(),
                 normEmail,
@@ -55,7 +57,7 @@ public class AuthService {
                 "MicroIDE Lab",
                 0,
                 passwordHash,
-                Set.of(Role.USER),
+                assignedRoles,
                 now,
                 now));
         TokenPair pair = tokens.issue(created.id().toString(), created.roles());

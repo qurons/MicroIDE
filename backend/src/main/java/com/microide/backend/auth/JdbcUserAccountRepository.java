@@ -6,6 +6,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -71,6 +72,20 @@ public class JdbcUserAccountRepository implements UserAccountRepository {
                 "SELECT * FROM user_account WHERE username = ?",
                 this::mapRow,
                 normalizedUsername).stream().findFirst();
+    }
+
+    @Override
+    public long count() {
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM user_account", Long.class);
+        return total == null ? 0L : total;
+    }
+
+    @Override
+    public List<UserAccount> listRecent(int limit) {
+        return jdbc.query(
+                "SELECT * FROM user_account ORDER BY created_at DESC LIMIT ?",
+                this::mapRow,
+                Math.max(1, limit));
     }
 
     @Override

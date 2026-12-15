@@ -93,6 +93,20 @@ public class JdbcBuildRepository implements BuildRepository {
                 LOG_MAPPER, buildId, afterSeq);
     }
 
+    @Override
+    public List<BuildJob> listByOwner(String ownerId, int limit) {
+        return jdbc.query(
+                "SELECT * FROM build_job WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?",
+                JOB_MAPPER, ownerId, Math.max(1, limit));
+    }
+
+    @Override
+    public List<BuildJob> listRecent(int limit) {
+        return jdbc.query(
+                "SELECT * FROM build_job ORDER BY created_at DESC LIMIT ?",
+                JOB_MAPPER, Math.max(1, limit));
+    }
+
     private static Instant toInstant(Timestamp ts) {
         return ts == null ? null : ts.toInstant();
     }
