@@ -123,4 +123,40 @@ class AppGraphWiringTest {
         ktorFlow.start("esp32:esp32:esp32s3", "src/main.ino", "k2")
         assertIs<BuildWorkflowState.Offline>(ktorFlow.state.value)
     }
+
+    @Test
+    fun themeModeAndAuthSessionPersistThroughPreferencesAndTokenStore() = runTest {
+        val prefs = com.microide.core.db.InMemoryPreferences()
+        val fakeAuth = object : com.microide.feature.sync.auth.AuthApi {
+            var revoked: String? = null
+            override suspend fun login(userId: String) =
+                AppResult.Success(com.microide.core.common.security.AuthTokens("jwt-$userId", "ref-$userId"))
+            override suspend fun refresh(refreshToken: String) =
+                AppResult.Success(com.microide.core.common.security.AuthTokens("jwt-2", "ref-2"))
+            override suspend fun revoke(refreshToken: String): AppResult<Unit> {
+                revoked = refreshToken
+                return AppResult.Success(Unit)
+            }
+        }
+        val graph = AppGraph(
+            logger = NoOpLogger,
+            preferences = prefs,
+            authApiOverride = fakeAuth,
+            boardApiBaseUrl = "http://127.0.0.1:1/api/v1",
+        )
+
+        assertEquals(com.microide.app.designsystem.ThemeMode.SYSTEM, graph.readThemeMode())
+        graph.saveThemeMode(com.microide.app.designsystem.ThemeMode.LIGHT)
+        assertEquals(com.microide.app.designsystem.ThemeMode.LIGHT, graph.readThemeMode())
+
+        assertEquals(false, graph.sessionActive.value)
+        assertIs<AppResult.Success<*>>(graph.signIn("alice"))
+        assertEquals(true, graph.sessionActive.value)
+        assertEquals("jwt-alice", graph.tokenStore.read()?.accessToken)
+
+        graph.signOut()
+        assertEquals(false, graph.sessionActive.value)
+        assertEquals("ref-alice", fakeAuth.revoked)
+        assertEquals(null, graph.tokenStore.read())
+    }
 }

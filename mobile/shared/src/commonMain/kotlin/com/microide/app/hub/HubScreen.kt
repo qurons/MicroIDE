@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.app.auth.AccountContent
 import com.microide.app.designsystem.ThemeMode
+import com.microide.core.common.result.AppResult
+import com.microide.core.common.security.AuthTokens
 import com.microide.core.common.security.SecureTokenStore
 import com.microide.feature.catalog.BoardBrowserScreen
 import com.microide.feature.catalog.BoardConfig
@@ -55,6 +57,9 @@ fun HubScreen(
     tokenStore: SecureTokenStore,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSignIn: suspend (String) -> AppResult<AuthTokens>,
+    onSignInOfflineDemo: (String) -> Unit,
+    onSignOut: suspend () -> Unit,
     initialTab: Int = 0,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -83,7 +88,6 @@ fun HubScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            // Segmented Switcher
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(14.dp),
@@ -139,6 +143,9 @@ fun HubScreen(
                         tokenStore = tokenStore,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
+                        onSignIn = onSignIn,
+                        onSignInOfflineDemo = onSignInOfflineDemo,
+                        onSignOut = onSignOut,
                         modifier = Modifier.fillMaxSize().padding(bottomPadding),
                     )
                 }

@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import com.microide.android.security.AndroidKeystoreTokenStore
 import com.microide.app.App
 import com.microide.app.di.AppGraph
+import com.microide.core.db.AndroidPreferences
 import com.microide.core.db.DriverFactory
 import com.microide.core.db.newDatabase
 import com.microide.feature.files.AtomicDiskProjectFileStore
@@ -43,7 +44,8 @@ class MainActivity : ComponentActivity() {
             boardApiBaseUrl = BuildConfig.BACKEND_BASE_URL,
             tokenStore = AndroidKeystoreTokenStore(applicationContext),
             fileStoreOverride = diskStore,
-        )
+            preferences = AndroidPreferences(applicationContext),
+        ).also { it.seedOfflineCatalogIfEmpty() }
         setContent {
             App(
                 graph = graph,

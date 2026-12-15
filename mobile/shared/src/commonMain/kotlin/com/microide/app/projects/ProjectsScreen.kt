@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,19 +46,24 @@ import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.time.EpochClock
+import com.microide.feature.files.FileNode
+import com.microide.feature.files.FileResult
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.project.Project
+import com.microide.feature.project.ProjectArchiveCodec
 import com.microide.feature.project.ProjectNameValidator
 import com.microide.feature.project.ProjectRepository
 import com.microide.feature.project.ProjectTemplate
 import com.microide.feature.project.ProjectTemplates
 import com.microide.feature.sync.ConflictResolution
 import com.microide.feature.sync.SyncConflict
+import com.microide.feature.sync.SyncState
+import kotlinx.coroutines.launch
 
 /**
- * Obsidian Studio Projects screen (MI-020 / MI-022 / MI-024):
- * create sketches from starter templates, open recent local projects, delete with confirmation,
- * and surface [SyncConflictDialog] on two-sided cloud sync conflicts.
+ * Obsidian Studio Projects screen (MI-020 / MI-022 / MI-023 / MI-024 / MI-141):
+ * Create sketches from templates, open recent local projects, export verified ZIP archives,
+ * trigger Cloud Sync, and resolve two-sided sync conflicts explicitly via [SyncConflictDialog].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,15 +73,20 @@ fun ProjectsScreen(
     clock: EpochClock = EpochClock.System,
     onOpenProject: (Project) -> Unit,
     onBack: () -> Unit,
+    onSyncProjects: (suspend () -> SyncState)? = null,
     activeConflict: SyncConflict? = null,
     onResolveConflict: (String, ConflictResolution) -> Unit = { _, _ -> },
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val scope = rememberCoroutineScope()
     var projects by remember { mutableStateOf(repository.listRecent()) }
     var newName by remember { mutableStateOf("") }
     var selectedTemplate by remember { mutableStateOf<ProjectTemplate?>(ProjectTemplates.Blink) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Project?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var syncing by remember { mutableStateOf(false) }
+    var localConflict by remember { mutableStateOf<SyncConflict?>(null) }
     var seq by remember { mutableStateOf(projects.size + 1) }
 
     Scaffold(
@@ -98,6 +109,40 @@ fun ProjectsScreen(
                         Icon(ObsidianIcons.Back, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (onSyncProjects != null) {
+                        Surface(
+                            onClick = {
+                                if (!syncing) {
+                                    syncing = true
+                                    scope.launch {
+                                        when (val st = onSyncProjects()) {
+                                            SyncState.UpToDate -> statusMessage = "Cloud sync complete (up to date)"
+                                            is SyncState.Offline -> statusMessage = "Cloud sync offline: ${st.message}"
+                                            is SyncState.Conflicts -> {
+                                                localConflict = st.conflicts.firstOrNull()
+                                                statusMessage = "Sync conflict requires your choice"
+                                            }
+                                            else -> statusMessage = "Sync finished"
+                                        }
+                                        syncing = false
+                                    }
+                                }
+                            },
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = if (syncing) "Syncing…" else "Sync Cloud",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -112,6 +157,23 @@ fun ProjectsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
+            statusMessage?.let { msg ->
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+
             item {
                 MicroIdeCard {
                     Text("New Microcontroller Sketch", style = MaterialTheme.typography.titleMedium)
@@ -251,6 +313,17 @@ fun ProjectsScreen(
                                     onOpenProject(project)
                                 },
                             )
+                            TextButton(
+                                onClick = {
+                                    val filesMap = collectFileBytes(fileStore)
+                                    when (val zip = ProjectArchiveCodec.exportZip(project.manifest, filesMap)) {
+                                        is AppResult.Success -> statusMessage = "Exported ${project.name}.zip (${zip.value.size} bytes, ${filesMap.size + 1} files, CRC-32 verified)"
+                                        is AppResult.Failure -> statusMessage = "ZIP export failed: ${zip.error.code}"
+                                    }
+                                },
+                            ) {
+                                Text("Export ZIP")
+                            }
                             TextButton(onClick = { pendingDelete = project }) {
                                 Text("Delete", color = MaterialTheme.colorScheme.error)
                             }
@@ -275,10 +348,14 @@ fun ProjectsScreen(
         )
     }
 
-    activeConflict?.let { conflict ->
+    (activeConflict ?: localConflict)?.let { conflict ->
         SyncConflictDialog(
             conflict = conflict,
-            onChoose = { resolution -> onResolveConflict(conflict.projectId, resolution) },
+            onChoose = { resolution ->
+                onResolveConflict(conflict.projectId, resolution)
+                localConflict = null
+                statusMessage = "Resolved conflict (${resolution.name})"
+            },
         )
     }
 }
@@ -308,4 +385,21 @@ fun SyncConflictDialog(
             MicroIdeSecondaryButton(label = "Keep server", onClick = { onChoose(ConflictResolution.KEEP_REMOTE) })
         },
     )
+}
+
+private fun collectFileBytes(store: ProjectFileStore): Map<String, ByteArray> {
+    val tree = (store.tree() as? FileResult.Ok)?.value ?: return emptyMap()
+    val out = linkedMapOf<String, ByteArray>()
+    fun walk(nodes: List<FileNode>) {
+        for (node in nodes) {
+            if (node.isDirectory) {
+                walk(node.children)
+            } else {
+                val text = (store.read(node.path) as? FileResult.Ok)?.value ?: continue
+                out[node.path.pathString] = text.encodeToByteArray()
+            }
+        }
+    }
+    walk(tree)
+    return out
 }

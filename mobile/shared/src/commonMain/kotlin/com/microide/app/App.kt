@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,12 +41,14 @@ import com.microide.feature.files.FileExplorerScreen
 import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
 import com.microide.feature.project.ProjectTemplates
+import com.microide.feature.sync.SyncState
 import com.microide.feature.usb.lab.UsbLabScreen
 import com.microide.feature.usb.monitor.SerialMonitorScreen
 
 /**
  * Root composable shared by Android and iOS (MI-012).
- * Renders the Obsidian Studio shell with live Dark/Light theme switching and a floating bottom dock.
+ * Renders the Obsidian Studio shell with persistent Dark/Light theme switching,
+ * live backend Auth/Build/Sync wiring, and a floating bottom dock.
  */
 @Composable
 fun App(
@@ -54,13 +57,18 @@ fun App(
 ) {
     val navigator = remember { Navigator() }
     val systemDark = isSystemInDarkTheme()
-    var themeMode by remember { mutableStateOf(ThemeMode.SYSTEM) }
+    var themeMode by remember(graph) { mutableStateOf(graph.readThemeMode()) }
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    androidx.compose.runtime.LaunchedEffect(dark) { onDarkThemeChanged(dark) }
+    LaunchedEffect(dark) { onDarkThemeChanged(dark) }
+
+    fun updateTheme(next: ThemeMode) {
+        themeMode = next
+        graph.saveThemeMode(next)
+    }
 
     MicroIdeTheme(darkTheme = dark) {
         CompositionLocalProvider(LocalAppGraph provides graph) {
@@ -69,8 +77,8 @@ fun App(
                 graph = graph,
                 dark = dark,
                 themeMode = themeMode,
-                onSelectThemeMode = { themeMode = it },
-                onToggleTheme = { themeMode = if (dark) ThemeMode.LIGHT else ThemeMode.DARK },
+                onSelectThemeMode = ::updateTheme,
+                onToggleTheme = { updateTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
             )
         }
     }
@@ -94,6 +102,7 @@ private fun ObsidianShell(
     onToggleTheme: () -> Unit,
 ) {
     val stack by navigator.stack.collectAsState()
+    val sessionActive by graph.sessionActive.collectAsState()
     val current = stack.last()
     val activeDockId = dockIdFor(current)
 
@@ -168,6 +177,14 @@ private fun ObsidianShell(
                     fileStore = graph.fileStore,
                     onOpenProject = { openCodeRoute() },
                     onBack = { navigator.back() },
+                    onSyncProjects = {
+                        val token = graph.tokenStore.read()?.accessToken
+                        if (token == null) {
+                            SyncState.Offline("Sign in under Hub → Account first")
+                        } else {
+                            graph.projectSyncEngine(token).sync()
+                        }
+                    },
                     bottomPadding = dockInset,
                 )
                 Route.EditorLab -> EditorLabScreen(onBack = { navigator.back() }, darkTheme = dark)
@@ -201,8 +218,9 @@ private fun ObsidianShell(
                     val deps by graph.libraryManager.state.collectAsState()
                     val locked = deps.lockfile?.packages.orEmpty()
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
+                    val activeWorkflow = remember(sessionActive) { graph.activeBuildWorkflow() }
                     BuildScreen(
-                        workflow = graph.buildWorkflow,
+                        workflow = activeWorkflow,
                         onBack = { navigator.back() },
                         lockedDependencies = locked,
                         bottomPadding = dockInset,
@@ -225,6 +243,9 @@ private fun ObsidianShell(
                         tokenStore = graph.tokenStore,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
+                        onSignIn = { id -> graph.signIn(id) },
+                        onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
+                        onSignOut = { graph.signOut() },
                         initialTab = current.initialTab,
                         bottomPadding = dockInset,
                     )
@@ -253,6 +274,9 @@ private fun ObsidianShell(
                     onBack = { navigator.back() },
                     themeMode = themeMode,
                     onSelectThemeMode = onSelectThemeMode,
+                    onSignIn = { id -> graph.signIn(id) },
+                    onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
+                    onSignOut = { graph.signOut() },
                     bottomPadding = dockInset,
                 )
             }
