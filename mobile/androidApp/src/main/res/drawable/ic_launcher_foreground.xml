@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft ambient electric cyan glow behind the MCU chip -->
+    <path android:pathData="M54,54m-31,0a31,31 0,1 1,62 0a31,31 0,1 1,-62 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="31"
+                android:type="radial">
+                <item android:color="#3338BDF8" android:offset="0.0" />
+                <item android:color="#1438BDF8" android:offset="0.6" />
+                <item android:color="#0038BDF8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top IC pins (3 pins) -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M43.8,26.5 L45.2,26.5 C46.0,26.5 46.6,27.1 46.6,27.9 L46.6,33.5 L42.4,33.5 L42.4,27.9 C42.4,27.1 43.0,26.5 43.8,26.5 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M53.3,26.5 L54.7,26.5 C55.5,26.5 56.1,27.1 56.1,27.9 L56.1,33.5 L51.9,33.5 L51.9,27.9 C51.9,27.1 52.5,26.5 53.3,26.5 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M62.8,26.5 L64.2,26.5 C65.0,26.5 65.6,27.1 65.6,27.9 L65.6,33.5 L61.4,33.5 L61.4,27.9 C61.4,27.1 62.0,26.5 62.8,26.5 Z" />
+
+    <!-- Bottom IC pins (3 pins) -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M42.4,74.5 L46.6,74.5 L46.6,80.1 C46.6,80.9 46.0,81.5 45.2,81.5 L43.8,81.5 C43.0,81.5 42.4,80.9 42.4,80.1 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M51.9,74.5 L56.1,74.5 L56.1,80.1 C56.1,80.9 55.5,81.5 54.7,81.5 L53.3,81.5 C52.5,81.5 51.9,80.9 51.9,80.1 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M61.4,74.5 L65.6,74.5 L65.6,80.1 C65.6,80.9 65.0,81.5 64.2,81.5 L62.8,81.5 C62.0,81.5 61.4,80.9 61.4,80.1 Z" />
+
+    <!-- Left IC pins (3 pins) -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M27.9,42.4 L33.5,42.4 L33.5,46.6 L27.9,46.6 C27.1,46.6 26.5,46.0 26.5,45.2 L26.5,43.8 C26.5,43.0 27.1,42.4 27.9,42.4 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M27.9,51.9 L33.5,51.9 L33.5,56.1 L27.9,56.1 C27.1,56.1 26.5,55.5 26.5,54.7 L26.5,53.3 C26.5,52.5 27.1,51.9 27.9,51.9 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M27.9,61.4 L33.5,61.4 L33.5,65.6 L27.9,65.6 C27.1,65.6 26.5,65.0 26.5,64.2 L26.5,62.8 C26.5,62.0 27.1,61.4 27.9,61.4 Z" />
+
+    <!-- Right IC pins (3 pins) -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74.5,42.4 L80.1,42.4 C80.9,42.4 81.5,43.0 81.5,43.8 L81.5,45.2 C81.5,46.0 80.9,46.6 80.1,46.6 L74.5,46.6 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74.5,51.9 L80.1,51.9 C80.9,51.9 81.5,52.5 81.5,53.3 L81.5,54.7 C81.5,55.5 80.9,56.1 80.1,56.1 L74.5,56.1 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74.5,61.4 L80.1,61.4 C80.9,61.4 81.5,62.0 81.5,62.8 L81.5,64.2 C81.5,65.0 80.9,65.6 80.1,65.6 L74.5,65.6 Z" />
+
+    <!-- Outer MCU package body (rounded square 42x42) -->
+    <path
+        android:pathData="M41,33 L67,33 C71.42,33 75,36.58 75,41 L75,67 C75,71.42 71.42,75 67,75 L41,75 C36.58,75 33,71.42 33,67 L33,41 C33,36.58 36.58,33 41,33 Z"
+        android:strokeWidth="1.6">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="75"
+                android:endY="75"
+                android:startX="33"
+                android:startY="33"
+                android:type="linear">
+                <item android:color="#1C2638" android:offset="0.0" />
+                <item android:color="#111723" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="75"
+                android:endY="75"
+                android:startX="33"
+                android:startY="33"
+                android:type="linear">
+                <item android:color="#38BDF8" android:offset="0.0" />
+                <item android:color="#1E4A6B" android:offset="0.55" />
+                <item android:color="#34D399" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Recessed silicon die well -->
+    <path
+        android:fillColor="#0B0F17"
+        android:pathData="M43,38.5 L65,38.5 C67.49,38.5 69.5,40.51 69.5,43 L69.5,65 C69.5,67.49 67.49,69.5 65,69.5 L43,69.5 C40.51,69.5 38.5,67.49 38.5,65 L38.5,43 C38.5,40.51 40.51,38.5 43,38.5 Z"
+        android:strokeColor="#26354C"
+        android:strokeWidth="0.9" />
+
+    <!-- Pin-1 Emerald hardware status LED -->
+    <path
+        android:fillColor="#3A34D399"
+        android:pathData="M43.2,43.2m-3.0,0a3.0,3.0 0,1 1,6.0 0a3.0,3.0 0,1 1,-6.0 0" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M43.2,43.2m-1.7,0a1.7,1.7 0,1 1,3.4 0a1.7,1.7 0,1 1,-3.4 0" />
+
+    <!-- Code emblem: < / > -->
+    <!-- Left chevron < (Electric Cyan) -->
+    <path
+        android:pathData="M48.8,49.4 L43.4,54.8 L48.8,60.2"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.9" />
+
+    <!-- Center slash / (Emerald) -->
+    <path
+        android:pathData="M56.5,47.8 L51.5,61.8"
+        android:strokeColor="#34D399"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+
+    <!-- Right chevron > (Electric Cyan) -->
+    <path
+        android:pathData="M59.2,49.4 L64.6,54.8 L59.2,60.2"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.9" />
+</vector>

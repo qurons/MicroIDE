@@ -1,6 +1,7 @@
 package com.microide.app.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +32,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -273,4 +283,101 @@ fun MicroIdeConfirmDialog(
             }
         },
     )
+}
+
+/**
+ * Obsidian Chip + </> brand emblem matching the Android/iOS launcher icon (cross-platform KMP).
+ */
+@Composable
+fun MicroIdeBrandMark(
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+) {
+    val cyan = Palette.CyanDark
+    val emerald = Palette.EmeraldDark
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.26f)),
+    ) {
+        val w = this.size.width
+        val s = w / 108f
+
+        // Obsidian radial background
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF1C2C46), Color(0xFF111A2B), Color(0xFF0B101A)),
+                center = Offset(54f * s, 46f * s),
+                radius = 68f * s,
+            ),
+        )
+
+        // Scaled chip coordinates (1.22x to fill the 36dp badge crisply)
+        fun x(v: Float) = ((v - 54f) * 1.22f + 54f) * s
+        fun y(v: Float) = ((v - 54f) * 1.22f + 54f) * s
+        fun d(v: Float) = v * 1.22f * s
+
+        // 12 IC pins (3 per side)
+        val pinR = CornerRadius(d(1.4f), d(1.4f))
+        listOf(44.5f, 54f, 63.5f).forEach { c ->
+            drawRoundRect(cyan, Offset(x(c - 2.1f), y(26.5f)), Size(d(4.2f), d(7.5f)), pinR)
+            val botColor = if (c == 54f) emerald else cyan
+            drawRoundRect(botColor, Offset(x(c - 2.1f), y(74f)), Size(d(4.2f), d(7.5f)), pinR)
+            drawRoundRect(cyan, Offset(x(26.5f), y(c - 2.1f)), Size(d(7.5f), d(4.2f)), pinR)
+            drawRoundRect(cyan, Offset(x(74f), y(c - 2.1f)), Size(d(7.5f), d(4.2f)), pinR)
+        }
+
+        // Outer chip body + cyan->emerald stroke
+        val bodyTL = Offset(x(33f), y(33f))
+        val bodySz = Size(d(42f), d(42f))
+        val bodyR = CornerRadius(d(8f), d(8f))
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFF1C2638), Color(0xFF111723))),
+            topLeft = bodyTL,
+            size = bodySz,
+            cornerRadius = bodyR,
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(cyan, Color(0xFF1E4A6B), emerald)),
+            topLeft = bodyTL,
+            size = bodySz,
+            cornerRadius = bodyR,
+            style = Stroke(width = d(1.8f)),
+        )
+
+        // Recessed die well
+        drawRoundRect(
+            color = Color(0xFF0B0F17),
+            topLeft = Offset(x(38.5f), y(38.5f)),
+            size = Size(d(31f), d(31f)),
+            cornerRadius = CornerRadius(d(4.5f), d(4.5f)),
+        )
+
+        // Pin-1 emerald LED dot
+        drawCircle(emerald, radius = d(1.9f), center = Offset(x(43.2f), y(43.2f)))
+
+        // Code emblem </>
+        val chevStroke = Stroke(width = d(3.1f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val leftChev = Path().apply {
+            moveTo(x(48.8f), y(49.4f))
+            lineTo(x(43.4f), y(54.8f))
+            lineTo(x(48.8f), y(60.2f))
+        }
+        drawPath(leftChev, color = cyan, style = chevStroke)
+
+        drawLine(
+            color = emerald,
+            start = Offset(x(56.5f), y(47.8f)),
+            end = Offset(x(51.5f), y(61.8f)),
+            strokeWidth = d(2.9f),
+            cap = StrokeCap.Round,
+        )
+
+        val rightChev = Path().apply {
+            moveTo(x(59.2f), y(49.4f))
+            lineTo(x(64.6f), y(54.8f))
+            lineTo(x(59.2f), y(60.2f))
+        }
+        drawPath(rightChev, color = cyan, style = chevStroke)
+    }
 }
