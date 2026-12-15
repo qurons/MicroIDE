@@ -206,16 +206,26 @@ private fun ObsidianShell(
                 }
                 Route.UsbLab -> UsbLabScreen(
                     onBack = { navigator.back() },
+                    onConnectSerial = { dev ->
+                        graph.connectUsbDevice(dev.name, dev.displayLabel())
+                        navigator.navigate(Route.SerialMonitor)
+                    },
                     bottomPadding = dockInset,
                 )
-                Route.SerialMonitor -> SerialMonitorScreen(
-                    monitor = graph.serialMonitor,
-                    onBack = { navigator.back() },
-                    onOpenDevices = { navigator.navigate(Route.UsbLab) },
-                    bottomPadding = dockInset,
-                )
+                Route.SerialMonitor -> {
+                    val activeMonitor by graph.activeSerialMonitor.collectAsState()
+                    val selectedUsb by graph.selectedUsbDevice.collectAsState()
+                    SerialMonitorScreen(
+                        monitor = activeMonitor,
+                        onBack = { navigator.back() },
+                        transportLabel = selectedUsb?.label ?: "Demo Loopback",
+                        onOpenDevices = { navigator.navigate(Route.UsbLab) },
+                        bottomPadding = dockInset,
+                    )
+                }
                 Route.Build -> {
                     val deps by graph.libraryManager.state.collectAsState()
+                    val selectedUsb by graph.selectedUsbDevice.collectAsState()
                     val locked = deps.lockfile?.packages.orEmpty()
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
                     val activeWorkflow = remember(sessionActive) { graph.activeBuildWorkflow() }
@@ -223,6 +233,10 @@ private fun ObsidianShell(
                         workflow = activeWorkflow,
                         onBack = { navigator.back() },
                         lockedDependencies = locked,
+                        selectedDeviceLabel = selectedUsb?.label,
+                        onFlashFirmware = { artifact, onStage ->
+                            graph.flashFirmwareToSelectedDevice(artifact, onStage)
+                        },
                         bottomPadding = dockInset,
                     )
                 }

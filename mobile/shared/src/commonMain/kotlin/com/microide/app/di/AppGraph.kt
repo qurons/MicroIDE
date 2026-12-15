@@ -6,6 +6,7 @@ import com.microide.core.common.logging.Logger
 import com.microide.core.common.logging.NoOpLogger
 import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
+import com.microide.core.common.result.DeviceKind
 import com.microide.core.common.result.NetworkKind
 import com.microide.core.common.security.AuthTokens
 import com.microide.core.common.security.InMemorySecureTokenStore
@@ -40,7 +41,7 @@ import com.microide.feature.catalog.library.LibraryRepository
 import com.microide.feature.catalog.library.ProjectLibraryManager
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
-import com.microide.feature.project.InMemoryProjectRepository
+import com.microide.feature.project.PersistentProjectRepository
 import com.microide.feature.project.ProjectRepository
 import com.microide.feature.sync.InMemoryLocalProjectStore
 import com.microide.feature.sync.KtorProjectApi
@@ -54,13 +55,24 @@ import com.microide.feature.sync.auth.AuthApi
 import com.microide.feature.sync.auth.KtorAuthApi
 import com.microide.feature.usb.monitor.SerialMonitor
 import com.microide.feature.usb.serial.EchoLoopbackTransport
+import com.microide.feature.usb.serial.SerialSettings
+import com.microide.feature.usb.serial.SerialTransport
+import com.microide.feature.usb.upload.EspSerialUploader
+import com.microide.feature.usb.upload.FirmwareArtifact
+import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.UploadEvent
+import com.microide.feature.usb.upload.UploadOptions
+import com.microide.feature.usb.upload.UploadResult
+import com.microide.feature.usb.upload.UploaderRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class SelectedUsbDevice(val deviceName: String, val label: String)
+
 /**
- * Manual, dependency-free app graph (MI-012). Constructed once at startup (Android: from MainActivity;
- * iOS: at MainViewController) and provided to the composition via [LocalAppGraph].
+ * Manual, dependency-free app graph (MI-012). Constructed once at startup (Android: MainActivity;
+ * iOS: MainViewController) and provided to the composition via [LocalAppGraph].
  */
 class AppGraph(
     val logger: Logger = NoOpLogger,
@@ -74,9 +86,69 @@ class AppGraph(
     private val fileStoreOverride: ProjectFileStore? = null,
     val preferences: Preferences = InMemoryPreferences(),
     private val authApiOverride: AuthApi? = null,
+    private val serialTransportFactory: ((deviceName: String) -> SerialTransport)? = null,
 ) {
-    /** Serial monitor controller (MI-122). */
+    /** Default loopback serial monitor; swaps to real Android USB CDC-ACM once a USB board is selected. */
     val serialMonitor: SerialMonitor by lazy { SerialMonitor(EchoLoopbackTransport(), clock) }
+
+    private val _selectedUsbDevice = MutableStateFlow<SelectedUsbDevice?>(null)
+    val selectedUsbDevice: StateFlow<SelectedUsbDevice?> = _selectedUsbDevice.asStateFlow()
+
+    private val _activeSerialMonitor = MutableStateFlow(serialMonitor)
+    val activeSerialMonitor: StateFlow<SerialMonitor> = _activeSerialMonitor.asStateFlow()
+
+    /** Connects [SerialMonitor] to a real attached & authorized Android USB board (CdcAcmSerialTransport). */
+    fun connectUsbDevice(deviceName: String, label: String) {
+        _selectedUsbDevice.value = SelectedUsbDevice(deviceName, label)
+        val factory = serialTransportFactory ?: return
+        _activeSerialMonitor.value = SerialMonitor(factory(deviceName), clock)
+    }
+
+    /** Flashes a compiled [FirmwareArtifact] to the currently selected & authorized USB board (MI-123/124/125). */
+    suspend fun flashFirmwareToSelectedDevice(
+        artifact: FirmwareArtifact,
+        onStage: (String) -> Unit = {},
+    ): AppResult<String> {
+        val device = _selectedUsbDevice.value
+            ?: return AppResult.failure(AppError.Device(DeviceKind.NOT_FOUND, "Select an authorized USB board in Devices first"))
+        val factory = serialTransportFactory
+            ?: return AppResult.failure(AppError.Unsupported("usb_serial_transport"))
+
+        val registry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader()))
+        val uploader = when (val res = registry.resolve(artifact)) {
+            is UploaderRegistry.Resolution.Supported -> res.uploader
+            is UploaderRegistry.Resolution.UnsupportedProtocol ->
+                return AppResult.failure(AppError.Unsupported("upload_protocol_${artifact.boardFqbn}"))
+            is UploaderRegistry.Resolution.NoUploaderForProtocol ->
+                return AppResult.failure(AppError.Unsupported("uploader_${res.protocol.name.lowercase()}"))
+        }
+
+        val transport = factory(device.deviceName)
+        return try {
+            onStage("Opening USB CDC-ACM (${device.label})…")
+            val opened = transport.open(SerialSettings.DEFAULT)
+            if (opened is AppResult.Failure) return opened
+
+            val result = uploader.upload(transport, artifact, UploadOptions()) { event ->
+                when (event) {
+                    is UploadEvent.Started -> onStage("Starting ${event.protocol.displayName} (${event.totalBytes} B)…")
+                    UploadEvent.Handshaking -> onStage("Syncing bootloader…")
+                    is UploadEvent.Progress -> onStage("Flashing ${(event.fraction * 100).toInt()}% (${event.sentBytes}/${event.totalBytes} B)…")
+                    UploadEvent.Verifying -> onStage("Verifying flash checksum…")
+                    UploadEvent.Rebooting -> onStage("Rebooting board…")
+                    is UploadEvent.Succeeded -> onStage("Flashed ${event.bytesSent} bytes")
+                    is UploadEvent.Failed -> onStage("Failed: ${event.error.code}")
+                }
+            }
+            when (result) {
+                is UploadResult.Success -> AppResult.success("Flashed ${result.bytesSent} bytes to ${device.label}")
+                is UploadResult.Cancelled -> AppResult.failure(AppError.Device(DeviceKind.DISCONNECTED, "Upload cancelled"))
+                is UploadResult.Failure -> AppResult.failure(result.error)
+            }
+        } finally {
+            runCatching { transport.close() }
+        }
+    }
 
     /** Demo/offline build workflow (MI-118). */
     val buildWorkflow: BuildWorkflow by lazy { BuildWorkflow(InMemoryBuildApi()) }
@@ -118,10 +190,7 @@ class AppGraph(
         _sessionActive.value = false
     }
 
-    /**
-     * Returns a live Ktor-backed [BuildWorkflow] when signed in with a real backend JWT and [boardApiBaseUrl]
-     * is configured; otherwise returns the offline demo [buildWorkflow].
-     */
+    /** Returns live Ktor-backed [BuildWorkflow] when signed in with real backend JWT, else offline demo workflow. */
     fun activeBuildWorkflow(): BuildWorkflow {
         val token = tokenStore.read()?.accessToken
         return if (token != null && !token.startsWith(DEMO_TOKEN_PREFIX) && boardApiBaseUrl != null) {
@@ -131,11 +200,6 @@ class AppGraph(
         }
     }
 
-    /**
-     * Builds a [BuildWorkflow] wired to the live MI-114/MI-115 backend via [KtorBuildApi] using [bearerToken].
-     * Degrades cleanly to [com.microide.feature.build.workflow.BuildWorkflowState.Offline] when no backend URL
-     * is configured.
-     */
     fun buildWorkflow(bearerToken: String, apiOverride: BuildApi? = null): BuildWorkflow {
         val api = apiOverride
             ?: boardApiBaseUrl?.let { KtorBuildApi.create(it, bearerToken) }
@@ -159,15 +223,19 @@ class AppGraph(
     /** Project file store (MI-021/MI-022). Android injects app-private AtomicDiskProjectFileStore. */
     val fileStore: ProjectFileStore by lazy { fileStoreOverride ?: InMemoryProjectFileStore() }
 
-    /** Project repository (MI-020, SPEC-PROJ-001 APPROVED): recent projects, manifest validation, templates. */
-    val projectRepository: ProjectRepository by lazy { InMemoryProjectRepository() }
+    /** Persistent project repository (MI-020/021): survives app restarts via platform [preferences]. */
+    val projectRepository: ProjectRepository by lazy {
+        PersistentProjectRepository(
+            readJson = { preferences.getString(PREF_PROJECTS_REGISTRY) },
+            writeJson = { preferences.putString(PREF_PROJECTS_REGISTRY, it) },
+        )
+    }
 
     /** Local project sync store (MI-021 / MI-141) backed by SQLDelight when [database] is provided. */
     val localProjectStore: LocalProjectStore by lazy {
         database?.let { SqlDelightLocalProjectStore(it, clock) } ?: InMemoryLocalProjectStore()
     }
 
-    /** Builds a [ProjectSyncEngine] bound to [localProjectStore] and `/api/v1/projects`. */
     fun projectSyncEngine(bearerToken: String, apiOverride: ProjectApi? = null): ProjectSyncEngine {
         val api = apiOverride
             ?: boardApiBaseUrl?.let { KtorProjectApi.create(it, bearerToken) }
@@ -187,25 +255,43 @@ class AppGraph(
         BoardRepository(api, cache)
     }
 
-    /**
-     * Seeds the persistent SQLDelight board cache on first app launch so offline users immediately see
-     * Arduino Uno R3 and ESP32-S3 before connecting to a backend (MI-042 offline-first UX).
-     */
-    fun seedOfflineCatalogIfEmpty() {
-        val db = database ?: return
-        if (db.boardQueries.count().executeAsOne() == 0L) {
-            SqlDelightBoardCache(db).saveAll(DemoBoardApi.defaultBoards())
-        }
-    }
+    private val libraryCache = InMemoryLibraryCache()
 
     /** Library catalog (MI-132). */
     val libraryRepository: LibraryRepository by lazy {
         val api = libraryApiOverride ?: boardApiBaseUrl?.let { KtorLibraryApi.create(it) } ?: DemoLibraryApi()
-        LibraryRepository(api, InMemoryLibraryCache())
+        LibraryRepository(api, libraryCache)
     }
 
     /** Active project dependency manager producing the resolved lockfile forwarded to cloud builds (MI-132). */
     val libraryManager: ProjectLibraryManager by lazy { ProjectLibraryManager(libraryRepository) }
+
+    /**
+     * Seeds offline board + library caches on first app launch so offline users immediately see
+     * Arduino Uno R3, ESP32-S3, and the 6 curated embedded libraries even before connecting to a backend.
+     */
+    fun seedOfflineCatalogIfEmpty() {
+        val db = database
+        if (db != null && db.boardQueries.count().executeAsOne() == 0L) {
+            SqlDelightBoardCache(db).saveAll(DemoBoardApi.defaultBoards())
+        }
+        if (libraryCache.readAll().isEmpty()) {
+            libraryCache.replaceAll(DemoLibraryApi.defaultLibraries())
+        }
+    }
+
+    /** Seeds a starter project on first launch so Home & Projects immediately reflect the workspace sketch. */
+    fun seedDefaultProjectIfEmpty() {
+        if (projectRepository.listRecent().isEmpty()) {
+            projectRepository.create(
+                id = "starter-esp32s3",
+                name = "SmartGreenhouse_S3",
+                boardFqbn = "esp32:esp32:esp32s3",
+                description = "ESP32-S3 telemetry blink starter sketch",
+                nowMillis = clock.nowMillis(),
+            )
+        }
+    }
 
     /** Persistent UI appearance mode (`DARK` / `LIGHT` / `SYSTEM`). */
     fun readThemeMode(): ThemeMode =
@@ -220,14 +306,13 @@ class AppGraph(
     private val _activeProjectDraft = MutableStateFlow(
         ProjectDraft(
             id = "draft-1",
-            name = "Untitled Sketch",
+            name = "SmartGreenhouse_S3",
             boardFqbn = preferences.getString(PREF_BOARD_FQBN),
         ),
     )
 
     val activeProjectDraft: StateFlow<ProjectDraft> = _activeProjectDraft.asStateFlow()
 
-    /** Applies an already-validated [BoardConfig] (e.g. from BoardBrowserScreen) to [activeProjectDraft]. */
     fun applyBoardConfig(config: BoardConfig): ProjectDraft {
         val updated = _activeProjectDraft.value.copy(
             boardFqbn = config.fqbn,
@@ -238,7 +323,6 @@ class AppGraph(
         return updated
     }
 
-    /** Validates [config] against [boardRepository] and attaches it to [activeProjectDraft] on success. */
     suspend fun selectBoard(config: BoardConfig): AppResult<ProjectDraft> {
         val board = when (val detail = boardRepository.detail(config.fqbn)) {
             is AppResult.Success -> detail.value
@@ -255,6 +339,7 @@ class AppGraph(
     private companion object {
         const val PREF_THEME_MODE = "ui.theme_mode"
         const val PREF_BOARD_FQBN = "workspace.board_fqbn"
+        const val PREF_PROJECTS_REGISTRY = "workspace.projects_json"
         const val DEMO_TOKEN_PREFIX = "demo-local-"
     }
 }

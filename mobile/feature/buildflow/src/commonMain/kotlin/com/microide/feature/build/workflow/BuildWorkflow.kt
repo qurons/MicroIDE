@@ -98,6 +98,6 @@ class BuildWorkflow(
             is UploaderRegistry.Resolution.UnsupportedProtocol -> "Unsupported protocol for $boardFqbn"
             is UploaderRegistry.Resolution.NoUploaderForProtocol -> "No uploader for ${resolution.protocol.displayName}"
         }
-        _state.value = BuildWorkflowState.Succeeded(buildId, artifact.sizeBytes, plan)
+        _state.value = BuildWorkflowState.Succeeded(buildId, artifact.sizeBytes, plan, artifact)
     }
 }

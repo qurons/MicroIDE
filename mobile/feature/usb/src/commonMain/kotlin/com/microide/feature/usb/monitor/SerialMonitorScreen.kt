@@ -58,13 +58,14 @@ import kotlinx.coroutines.launch
 fun SerialMonitorScreen(
     monitor: SerialMonitor,
     onBack: () -> Unit,
+    transportLabel: String = "Demo Loopback",
     onOpenDevices: (() -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scope = rememberCoroutineScope()
     val ui: SerialMonitorUiState by monitor.state.collectAsState()
 
-    LaunchedEffect(Unit) { monitor.connect(scope, SerialSettings.DEFAULT) }
+    LaunchedEffect(monitor) { monitor.connect(scope, SerialSettings.DEFAULT) }
 
     var txText by remember { mutableStateOf("") }
     var txMode by remember { mutableStateOf(TxMode.TEXT) }
@@ -80,7 +81,7 @@ fun SerialMonitorScreen(
                     Column {
                         Text("Serial Monitor", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${ui.settings.baudRate} ${ui.settings.dataBits}${ui.settings.parity.name.first()}${ui.settings.stopBits.code} · CDC-ACM",
+                            "${ui.settings.baudRate} ${ui.settings.dataBits}${ui.settings.parity.name.first()}${ui.settings.stopBits.code} · $transportLabel",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

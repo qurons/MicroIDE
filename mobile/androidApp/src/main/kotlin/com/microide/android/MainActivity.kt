@@ -15,6 +15,7 @@ import com.microide.core.db.newDatabase
 import com.microide.feature.files.AtomicDiskProjectFileStore
 import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
+import com.microide.feature.usb.serial.CdcAcmSerialTransport
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +46,11 @@ class MainActivity : ComponentActivity() {
             tokenStore = AndroidKeystoreTokenStore(applicationContext),
             fileStoreOverride = diskStore,
             preferences = AndroidPreferences(applicationContext),
-        ).also { it.seedOfflineCatalogIfEmpty() }
+            serialTransportFactory = { deviceName -> CdcAcmSerialTransport(applicationContext, deviceName) },
+        ).also {
+            it.seedOfflineCatalogIfEmpty()
+            it.seedDefaultProjectIfEmpty()
+        }
         setContent {
             App(
                 graph = graph,

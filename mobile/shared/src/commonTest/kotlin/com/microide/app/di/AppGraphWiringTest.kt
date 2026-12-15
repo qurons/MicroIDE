@@ -159,4 +159,32 @@ class AppGraphWiringTest {
         assertEquals("ref-alice", fakeAuth.revoked)
         assertEquals(null, graph.tokenStore.read())
     }
+
+    @Test
+    fun offlineCatalogSeedAndPersistentProjectsAndUsbGuardWorkCleanly() = runTest {
+        val prefs = com.microide.core.db.InMemoryPreferences()
+        val graph1 = AppGraph(
+            logger = NoOpLogger,
+            preferences = prefs,
+            boardApiBaseUrl = "http://127.0.0.1:1/api/v1",
+        )
+        graph1.seedOfflineCatalogIfEmpty()
+        graph1.seedDefaultProjectIfEmpty()
+
+        // Libraries degrade to seeded offline cache when backend is unreachable
+        val libs = assertIs<AppResult.Success<com.microide.feature.catalog.library.LibraryCatalogOutcome>>(
+            graph1.libraryRepository.load(),
+        )
+        assertEquals(CatalogSource.CACHE, libs.value.source)
+        assertEquals(6, libs.value.libraries.size)
+
+        // Starter project survives simulated app restart via shared Preferences
+        val graph2 = AppGraph(logger = NoOpLogger, preferences = prefs)
+        assertEquals(1, graph2.projectRepository.listRecent().size)
+        assertEquals("SmartGreenhouse_S3", graph2.projectRepository.listRecent().first().name)
+
+        // Flashing without selecting an authorized USB board fails cleanly with Device NOT_FOUND
+        val artifact = com.microide.feature.usb.upload.FirmwareArtifact("esp32:esp32:esp32s3", "fw.bin", byteArrayOf(1, 2, 3))
+        assertIs<AppResult.Failure>(graph2.flashFirmwareToSelectedDevice(artifact))
+    }
 }

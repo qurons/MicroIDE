@@ -49,6 +49,7 @@ import com.microide.feature.usb.rememberUsbDeviceSource
 @Composable
 fun UsbLabScreen(
     onBack: () -> Unit,
+    onConnectSerial: ((UsbDeviceDescriptor) -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val source = rememberUsbDeviceSource()
@@ -92,8 +93,8 @@ fun UsbLabScreen(
         ) {
             StatusBanner(state)
             when (state) {
-                is UsbDiscoveryState.WaitingPermission -> DeviceList(state.devices, source::requestPermission)
-                is UsbDiscoveryState.Ready -> DeviceList(state.devices, source::requestPermission)
+                is UsbDiscoveryState.WaitingPermission -> DeviceList(state.devices, source::requestPermission, onConnectSerial)
+                is UsbDiscoveryState.Ready -> DeviceList(state.devices, source::requestPermission, onConnectSerial)
                 else -> Unit
             }
             EventLog(events)
@@ -123,14 +124,22 @@ private fun StatusBanner(state: UsbDiscoveryState) {
 }
 
 @Composable
-private fun DeviceList(devices: List<UsbDeviceDescriptor>, onGrant: (UsbDeviceDescriptor) -> Unit) {
+private fun DeviceList(
+    devices: List<UsbDeviceDescriptor>,
+    onGrant: (UsbDeviceDescriptor) -> Unit,
+    onConnectSerial: ((UsbDeviceDescriptor) -> Unit)?,
+) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(devices, key = { it.name }) { device -> DeviceCard(device, onGrant) }
+        items(devices, key = { it.name }) { device -> DeviceCard(device, onGrant, onConnectSerial) }
     }
 }
 
 @Composable
-private fun DeviceCard(device: UsbDeviceDescriptor, onGrant: (UsbDeviceDescriptor) -> Unit) {
+private fun DeviceCard(
+    device: UsbDeviceDescriptor,
+    onGrant: (UsbDeviceDescriptor) -> Unit,
+    onConnectSerial: ((UsbDeviceDescriptor) -> Unit)?,
+) {
     val chipset = UsbSerialChipsetCatalog.identify(device)
     val board = BoardIdentifier.identify(device)
     Surface(
@@ -176,6 +185,10 @@ private fun DeviceCard(device: UsbDeviceDescriptor, onGrant: (UsbDeviceDescripto
             if (!device.hasPermission) {
                 Button(onClick = { onGrant(device) }, shape = RoundedCornerShape(10.dp)) {
                     Text("Grant USB Access")
+                }
+            } else if (onConnectSerial != null) {
+                Button(onClick = { onConnectSerial(device) }, shape = RoundedCornerShape(10.dp)) {
+                    Text("Open in Serial Monitor")
                 }
             }
         }

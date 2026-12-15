@@ -43,9 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.result.AppResult
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.build.workflow.BuildWorkflowState
+import com.microide.feature.usb.upload.FirmwareArtifact
 import kotlinx.coroutines.launch
 
 /**
@@ -59,11 +61,15 @@ fun BuildScreen(
     workflow: BuildWorkflow,
     onBack: () -> Unit,
     lockedDependencies: List<BuildLockedDependency> = emptyList(),
+    selectedDeviceLabel: String? = null,
+    onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scope = rememberCoroutineScope()
     val state by workflow.state.collectAsState()
     var board by remember { mutableStateOf(BOARDS.first()) }
+    var flashing by remember { mutableStateOf(false) }
+    var flashStatus by remember { mutableStateOf<String?>(null) }
     val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
 
     val (badgeText, badgeBg, badgeFg) = when (state) {
@@ -164,7 +170,30 @@ fun BuildScreen(
             }
 
             // 4-Step Pipeline Stepper Card
-            PipelineStepperCard(state = state)
+            PipelineStepperCard(
+                state = state,
+                selectedDeviceLabel = selectedDeviceLabel,
+                flashing = flashing,
+                flashStatus = flashStatus,
+                onFlash = if (onFlashFirmware != null) {
+                    { artifact ->
+                        if (!flashing) {
+                            flashing = true
+                            flashStatus = "Connecting USB…"
+                            scope.launch {
+                                val res = onFlashFirmware(artifact) { stage -> flashStatus = stage }
+                                flashStatus = when (res) {
+                                    is AppResult.Success -> "✓ ${res.value}"
+                                    is AppResult.Failure -> "Flash failed: ${res.error.code}"
+                                }
+                                flashing = false
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
 
             // Dark Terminal Log Console Well (always dark for high-contrast compiler logs)
             Surface(
@@ -212,7 +241,13 @@ fun BuildScreen(
 }
 
 @Composable
-private fun PipelineStepperCard(state: BuildWorkflowState) {
+private fun PipelineStepperCard(
+    state: BuildWorkflowState,
+    selectedDeviceLabel: String? = null,
+    flashing: Boolean = false,
+    flashStatus: String? = null,
+    onFlash: ((FirmwareArtifact) -> Unit)? = null,
+) {
     val activeStep = when (state) {
         BuildWorkflowState.Idle -> 0
         BuildWorkflowState.Submitting -> 1
@@ -297,6 +332,33 @@ private fun PipelineStepperCard(state: BuildWorkflowState) {
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
+                        if (state.artifact != null && onFlash != null) {
+                            Button(
+                                enabled = !flashing,
+                                onClick = { onFlash(state.artifact) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                                ),
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            ) {
+                                val target = selectedDeviceLabel ?: "USB Board"
+                                Text(
+                                    if (flashing) "Flashing $target…" else "⚡ Flash to $target",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                        flashStatus?.let { msg ->
+                            Text(
+                                msg,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                 }
             }
