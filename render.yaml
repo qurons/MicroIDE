@@ -1,0 +1,63 @@
+# MicroIDE Render.com Blueprint — One-Click Full-Stack Deploy (Spring Boot + Web Admin UI + PostgreSQL 17)
+# Usage:
+#   1. Go to https://dashboard.render.com -> New -> Blueprint
+#   2. Connect GitHub repo `qurons/MicroIDE` (branch `main`)
+#   3. Click "Apply" — Render automatically creates PostgreSQL 17 + MicroIDE Web Service with HTTPS!
+#
+# Note on real arduino-cli compilation:
+#   The default Free tier (512 MB RAM) uses `backend/Dockerfile` + `local-sim` compiler so the entire
+#   Web Admin Console (/admin), Auth, Cloud Sync, and Mobile API run fast and free.
+#   To enable real AVR + ESP32 C++ compilation on Render, upgrade the web service to Standard (2 GB+ RAM),
+#   switch `dockerfilePath` to `./backend/Dockerfile.worker`, and set `MICROIDE_WORKER_COMPILER` to `arduino-cli`.
+
+databases:
+  - name: microide-db
+    databaseName: microide
+    user: microide
+    postgresMajorVersion: "17"
+    plan: free
+
+services:
+  - type: web
+    name: microide-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health/readiness
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DB_HOST
+        fromDatabase:
+          name: microide-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: microide-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: microide-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: microide-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: microide-db
+          property: password
+      - key: DB_SSLMODE
+        value: prefer
+      - key: MICROIDE_JWT_SECRET
+        generateValue: true
+      - key: MICROIDE_PROJECTS_ENABLED
+        value: "true"
+      - key: MICROIDE_WORKER_ENABLED
+        value: "true"
+      - key: MICROIDE_WORKER_COMPILER
+        value: local-sim
+      - key: MICROIDE_S3_ENABLED
+        value: "false"

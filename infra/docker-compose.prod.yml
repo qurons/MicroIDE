@@ -111,7 +111,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 3584M
+          memory: ${BACKEND_MEMORY_LIMIT:-3072M}
     networks:
       - microide_internal
 
