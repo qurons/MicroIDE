@@ -72,6 +72,7 @@ fun HubScreen(
     onSignUp: suspend (email: String, password: String, displayName: String, username: String) -> AppResult<AuthTokens>,
     onSignInOfflineDemo: (String) -> Unit,
     onSignOut: suspend () -> Unit,
+    onDeleteAccount: suspend () -> AppResult<Unit> = { AppResult.Success(Unit) },
     initialTab: Int = 2,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -169,6 +170,7 @@ fun HubScreen(
                         onSignUp = onSignUp,
                         onSignInOfflineDemo = onSignInOfflineDemo,
                         onSignOut = onSignOut,
+                        onDeleteAccount = onDeleteAccount,
                         modifier = Modifier.fillMaxSize().padding(bottomPadding),
                     )
                 }

@@ -111,6 +111,14 @@ public class AuthService {
         return users.updateProfile(id, cleanDisplay, normUsername, cleanRole, cleanOrg, clampedColor);
     }
 
+    /** Permanently deletes the authenticated user account and associated cloud data (Play/App Store requirement). */
+    public void deleteAccount(String principalUserId) {
+        UUID id = parsePrincipalUuid(principalUserId);
+        if (!users.deleteById(id)) {
+            throw new UnauthorizedException("user account not found");
+        }
+    }
+
     private static UUID parsePrincipalUuid(String userId) {
         try {
             return UUID.fromString(userId);

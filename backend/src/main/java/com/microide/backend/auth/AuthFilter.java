@@ -23,6 +23,7 @@ public class AuthFilter implements Filter {
     private static final List<String> PROTECTED_PREFIXES = List.of(
             "/api/v1/auth/me",
             "/api/v1/auth/profile",
+            "/api/v1/auth/account",
             "/api/v1/admin",
             "/api/v1/projects",
             "/api/v1/builds");

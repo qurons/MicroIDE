@@ -3,6 +3,7 @@ package com.microide.backend.auth;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -121,6 +122,15 @@ class UserAuthLifecycleTest {
                 .andExpect(jsonPath("$.displayName").value("Azizbek Robotics"))
                 .andExpect(jsonPath("$.organization").value("Tashkent Robotics"))
                 .andExpect(jsonPath("$.avatarColorIndex").value(2));
+
+        // 6. Self-service account deletion removes user permanently (Play/App Store requirement)
+        prodMvc.perform(delete("/api/v1/auth/account")).andExpect(status().isUnauthorized());
+        prodMvc.perform(delete("/api/v1/auth/account").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+        prodMvc.perform(post("/api/v1/auth/login")
+                        .contentType("application/json")
+                        .content("{\"emailOrUsername\":\"aziz@microide.uz\",\"password\":\"StrongPassword!1\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

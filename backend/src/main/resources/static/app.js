@@ -44,6 +44,8 @@
       roleLabel: "Mutaxassislik / Rol",
       orgLabel: "Tashkilot / Lab",
       saveProfile: "Bulut profilini saqlash",
+      deleteAccount: "Hisobni butunlay o'chirish",
+      deleteConfirm: "Bulut hisobingiz va ma'lumotlaringiz butunlay o'chiriladi. Davom etasizmi?",
       securityTitle: "Xavfsizlik arxitekturasi",
       secItem1: "Parollar PBKDF2-HMAC-SHA256 (210 000 iteratsiya + noyob 128-bit tuz) bilan shifrlanadi.",
       secItem2: "Qisqa muddatli JWT access tokenlar va PostgreSQL'da saqlanuvchi bir martalik refresh tokenlar.",
@@ -98,6 +100,8 @@
       roleLabel: "Специализация / Роль",
       orgLabel: "Организация / Лаборатория",
       saveProfile: "Сохранить профиль",
+      deleteAccount: "Удалить аккаунт навсегда",
+      deleteConfirm: "Ваш облачный аккаунт и данные будут удалены безвозвратно. Продолжить?",
       securityTitle: "Архитектура безопасности",
       secItem1: "Пароли хешируются PBKDF2-HMAC-SHA256 (210 000 итераций + уникальная 128-бит соль).",
       secItem2: "Короткоживущие JWT access токены и одноразовые refresh токены в PostgreSQL.",
@@ -152,6 +156,8 @@
       roleLabel: "Role / Specialty",
       orgLabel: "Organization / Lab",
       saveProfile: "Save Cloud Profile",
+      deleteAccount: "Delete Account Permanently",
+      deleteConfirm: "Your cloud account and data will be permanently deleted. Continue?",
       securityTitle: "Security Architecture",
       secItem1: "Passwords hashed with PBKDF2-HMAC-SHA256 (210,000 iterations + unique 128-bit salt).",
       secItem2: "Short-lived JWT access tokens + single-use rotating refresh tokens persisted in PostgreSQL.",
@@ -540,6 +546,21 @@
         body: JSON.stringify({ refreshToken: state.refreshToken }),
       }).catch(() => {});
     }
+    clearSession();
+  });
+
+  $('deleteAccountBtn').addEventListener('click', async () => {
+    if (!window.confirm(t('deleteConfirm'))) return;
+    const res = await apiFetch('/api/v1/auth/account', { method: 'DELETE' });
+    if (res.ok) {
+      clearSession();
+      toast('✓ Account deleted');
+    } else {
+      toast(`Delete failed (${res.status})`);
+    }
+  });
+
+  function clearSession() {
     state.accessToken = '';
     state.refreshToken = '';
     state.profile = null;
@@ -548,7 +569,7 @@
     localStorage.removeItem('microide.profile');
     renderAuthAndProfile();
     loadAdminOverview();
-  });
+  }
 
   $('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();

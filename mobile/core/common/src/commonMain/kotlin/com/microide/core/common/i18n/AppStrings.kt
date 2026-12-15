@@ -178,6 +178,9 @@ data class AppStrings(
     val invalidCredentialsError: String,
     val accountConflictError: String,
     val serverOfflineError: String,
+    val deleteAccountBtn: String,
+    val deleteAccountTitle: String,
+    val deleteAccountMsg: String,
 )
 
 object Strings {
@@ -353,6 +356,9 @@ object Strings {
         invalidCredentialsError = "Email/username yoki parol noto'g'ri",
         accountConflictError = "Bu email yoki username allaqachon ro'yxatdan o'tgan",
         serverOfflineError = "Serverga ulanib bo'lmadi (offline)",
+        deleteAccountBtn = "Hisobni butunlay o'chirish",
+        deleteAccountTitle = "Hisobni o'chirish?",
+        deleteAccountMsg = "Bulut hisobingiz, loyihalaringiz va build tarixingiz butunlay o'chiriladi. Bu amalni qaytarib bo'lmaydi.",
     )
 
     val RUSSIAN = AppStrings(
@@ -521,6 +527,9 @@ object Strings {
         invalidCredentialsError = "Неверный email/логин или пароль",
         accountConflictError = "Этот email или username уже занят",
         serverOfflineError = "Нет связи с сервером (офлайн)",
+        deleteAccountBtn = "Удалить аккаунт навсегда",
+        deleteAccountTitle = "Удалить аккаунт?",
+        deleteAccountMsg = "Ваш облачный аккаунт, проекты и история сборок будут удалены безвозвратно.",
     )
 
     val ENGLISH = AppStrings(
@@ -689,5 +698,8 @@ object Strings {
         invalidCredentialsError = "Invalid email/username or password",
         accountConflictError = "Email or username is already registered",
         serverOfflineError = "Cannot reach server (offline)",
+        deleteAccountBtn = "Delete account permanently",
+        deleteAccountTitle = "Delete account?",
+        deleteAccountMsg = "Your cloud account, projects, and build history will be permanently deleted. This cannot be undone.",
     )
 }

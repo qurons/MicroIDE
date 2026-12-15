@@ -120,6 +120,15 @@ public class JdbcUserAccountRepository implements UserAccountRepository {
         }
     }
 
+    @Override
+    public boolean deleteById(UUID id) {
+        // Clean up user-owned records before deleting the account (App Store / Play Store data deletion compliance).
+        String ownerId = id.toString();
+        jdbc.update("DELETE FROM project WHERE owner_id = ?", ownerId);
+        jdbc.update("DELETE FROM build_job WHERE owner_id = ?", ownerId);
+        return jdbc.update("DELETE FROM user_account WHERE id = ?", id) > 0;
+    }
+
     private UserAccount mapRow(ResultSet rs, int rowNum) throws SQLException {
         Set<Role> roles = EnumSet.noneOf(Role.class);
         String rawRoles = rs.getString("roles");

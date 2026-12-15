@@ -36,4 +36,7 @@ interface AuthApi {
         accessToken: String,
         profile: UserProfile,
     ): AppResult<UserProfile> = AppResult.Failure(AppError.Unsupported("auth_profile_sync"))
+
+    suspend fun deleteAccount(accessToken: String): AppResult<Unit> =
+        AppResult.Failure(AppError.Unsupported("auth_delete_account"))
 }

@@ -219,6 +219,19 @@ class AppGraph(
         runCatching { authApi?.updateProfile(token, profile) }
     }
 
+    /** Permanently deletes the signed-in cloud account and wipes local stored tokens (Play/App Store compliance). */
+    suspend fun deleteCloudAccount(): AppResult<Unit> {
+        val existing = tokenStore.read()
+        if (existing != null && !existing.accessToken.startsWith(DEMO_TOKEN_PREFIX)) {
+            val api = authApi ?: return AppResult.Failure(AppError.Network(NetworkKind.OFFLINE))
+            val res = api.deleteAccount(existing.accessToken)
+            if (res is AppResult.Failure) return res
+        }
+        tokenStore.clear()
+        _sessionActive.value = false
+        return AppResult.Success(Unit)
+    }
+
     /** Explicit offline demo fallback when developing without a running backend server. */
     fun signInOfflineDemo(userId: String) {
         tokenStore.save(AuthTokens("$DEMO_TOKEN_PREFIX$userId", "demo-refresh-$userId"))

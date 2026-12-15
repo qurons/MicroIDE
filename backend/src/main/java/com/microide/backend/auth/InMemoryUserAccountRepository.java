@@ -88,4 +88,9 @@ public class InMemoryUserAccountRepository implements UserAccountRepository {
         byId.put(id, updated);
         return updated;
     }
+
+    @Override
+    public synchronized boolean deleteById(UUID id) {
+        return byId.remove(id) != null;
+    }
 }

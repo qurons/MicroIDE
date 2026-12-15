@@ -10,6 +10,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -80,6 +81,13 @@ class KtorAuthApi(
             )
         }.body<ProfileDto>()
         dto.toDomain()
+    }
+
+    override suspend fun deleteAccount(accessToken: String): AppResult<Unit> = guard {
+        client.delete("$baseUrl/auth/account") {
+            header(HttpHeaders.Authorization, "Bearer $accessToken")
+        }
+        return@guard Unit
     }
 
     override suspend fun login(userId: String): AppResult<AuthTokens> = guard {

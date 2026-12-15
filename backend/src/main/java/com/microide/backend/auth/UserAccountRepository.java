@@ -26,4 +26,6 @@ public interface UserAccountRepository {
             String roleTitle,
             String organization,
             int avatarColorIndex);
+
+    boolean deleteById(UUID id);
 }

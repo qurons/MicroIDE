@@ -29,27 +29,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Verify backend suite
         working-directory: backend
-        run: ./gradlew test --no-daemon
+        run: ./gradlew test bootJar --no-daemon
 
   deploy-staging:
-    name: Deploy to Staging
+    name: Deploy to Staging VPS
     needs: verify
     if: inputs.target == 'staging'
     runs-on: ubuntu-latest
     environment: staging
     steps:
       - uses: actions/checkout@v4
-      - name: Validate required staging secrets exist
+      - name: Rollout staging via Docker Compose over SSH
         env:
-          DB_URL: ${{ secrets.STAGING_DB_URL }}
-          JWT_SECRET: ${{ secrets.STAGING_JWT_SECRET }}
+          VPS_HOST: ${{ secrets.STAGING_VPS_HOST }}
+          VPS_USER: ${{ secrets.STAGING_VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.STAGING_VPS_SSH_KEY }}
+          API_DOMAIN: ${{ secrets.STAGING_API_DOMAIN }}
         run: |
-          test -n "$DB_URL" || { echo "Missing STAGING_DB_URL secret"; exit 1; }
-          test -n "$JWT_SECRET" || { echo "Missing STAGING_JWT_SECRET secret"; exit 1; }
-          echo "Staging artifact ready for rollout (commit ${{ github.sha }})."
+          test -n "$VPS_HOST" || { echo "Missing STAGING_VPS_HOST secret"; exit 1; }
+          test -n "$VPS_USER" || { echo "Missing STAGING_VPS_USER secret"; exit 1; }
+          test -n "$VPS_SSH_KEY" || { echo "Missing STAGING_VPS_SSH_KEY secret"; exit 1; }
+          install -m 600 <(printf '%s\n' "$VPS_SSH_KEY") /tmp/deploy_key
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" "
+            set -euo pipefail
+            cd /opt/microide
+            git fetch origin main && git checkout ${{ github.sha }}
+            docker compose -f infra/docker-compose.prod.yml --env-file infra/.env up -d --build
+          "
+          rm -f /tmp/deploy_key
+          if [ -n "$API_DOMAIN" ]; then
+            curl -fsS --retry 10 --retry-delay 3 "https://${API_DOMAIN}/actuator/health/readiness"
+          fi
 
   deploy-production:
-    name: Deploy to Production (Approval Required)
+    name: Deploy to Production VPS (Approval Required)
     needs: verify
     if: inputs.target == 'production'
     runs-on: ubuntu-latest
@@ -57,11 +70,25 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
-      - name: Validate required production secrets exist
+      - name: Rollout production via Docker Compose over SSH
         env:
-          DB_URL: ${{ secrets.PROD_DB_URL }}
-          JWT_SECRET: ${{ secrets.PROD_JWT_SECRET }}
+          VPS_HOST: ${{ secrets.PROD_VPS_HOST }}
+          VPS_USER: ${{ secrets.PROD_VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.PROD_VPS_SSH_KEY }}
+          API_DOMAIN: ${{ secrets.PROD_API_DOMAIN }}
         run: |
-          test -n "$DB_URL" || { echo "Missing PROD_DB_URL secret"; exit 1; }
-          test -n "$JWT_SECRET" || { echo "Missing PROD_JWT_SECRET secret"; exit 1; }
-          echo "Production artifact approved and ready for rollout (commit ${{ github.sha }})."
+          test -n "$VPS_HOST" || { echo "Missing PROD_VPS_HOST secret"; exit 1; }
+          test -n "$VPS_USER" || { echo "Missing PROD_VPS_USER secret"; exit 1; }
+          test -n "$VPS_SSH_KEY" || { echo "Missing PROD_VPS_SSH_KEY secret"; exit 1; }
+          install -m 600 <(printf '%s\n' "$VPS_SSH_KEY") /tmp/deploy_key
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" "
+            set -euo pipefail
+            cd /opt/microide
+            /opt/microide/infra/backup-postgres.sh || true
+            git fetch origin main && git checkout ${{ github.sha }}
+            docker compose -f infra/docker-compose.prod.yml --env-file infra/.env up -d --build
+          "
+          rm -f /tmp/deploy_key
+          if [ -n "$API_DOMAIN" ]; then
+            curl -fsS --retry 12 --retry-delay 5 "https://${API_DOMAIN}/actuator/health/readiness"
+          fi

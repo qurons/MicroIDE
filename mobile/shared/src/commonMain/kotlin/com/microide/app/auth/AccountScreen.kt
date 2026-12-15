@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.microide.app.designsystem.MicroIdeCard
+import com.microide.app.designsystem.MicroIdeConfirmDialog
 import com.microide.app.designsystem.MicroIdePrimaryButton
 import com.microide.app.designsystem.MicroIdeSecondaryButton
 import com.microide.app.designsystem.MicroIdeTextField
@@ -104,6 +105,10 @@ fun AccountScreen(
         tokenStore.save(AuthTokens("demo-local-$id", "demo-refresh-$id"))
     },
     onSignOut: suspend () -> Unit = { tokenStore.clear() },
+    onDeleteAccount: suspend () -> AppResult<Unit> = {
+        tokenStore.clear()
+        AppResult.Success(Unit)
+    },
     showTopBar: Boolean = true,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -147,6 +152,7 @@ fun AccountScreen(
                 onSignUp = onSignUp,
                 onSignInOfflineDemo = onSignInOfflineDemo,
                 onSignOut = onSignOut,
+                onDeleteAccount = onDeleteAccount,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -170,6 +176,7 @@ fun AccountScreen(
             onSignUp = onSignUp,
             onSignInOfflineDemo = onSignInOfflineDemo,
             onSignOut = onSignOut,
+            onDeleteAccount = onDeleteAccount,
             modifier = Modifier.fillMaxSize().padding(bottomPadding),
         )
     }
@@ -192,11 +199,13 @@ internal fun AccountContent(
     onSignUp: suspend (email: String, password: String, displayName: String, username: String) -> AppResult<AuthTokens>,
     onSignInOfflineDemo: (String) -> Unit,
     onSignOut: suspend () -> Unit,
+    onDeleteAccount: suspend () -> AppResult<Unit>,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(tokenStore.read() != null) }
     var isDemoSession by remember { mutableStateOf(tokenStore.read()?.accessToken?.startsWith("demo-local-") == true) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
     var isSignUpMode by remember { mutableStateOf(false) }
     var userId by remember(userProfile.email) { mutableStateOf(userProfile.email) }
     var password by remember { mutableStateOf("") }
@@ -680,7 +689,58 @@ internal fun AccountContent(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+            Surface(
+                onClick = { if (!busy) confirmDeleteAccount = true },
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ObsidianIcons.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp).padding(end = 0.dp),
+                    )
+                    Text(
+                        text = "  ${strings.deleteAccountBtn}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
+    }
+
+    if (confirmDeleteAccount) {
+        MicroIdeConfirmDialog(
+            title = strings.deleteAccountTitle,
+            message = strings.deleteAccountMsg,
+            confirmLabel = strings.delete,
+            dismissLabel = strings.cancel,
+            onConfirm = {
+                confirmDeleteAccount = false
+                busy = true
+                scope.launch {
+                    when (val res = onDeleteAccount()) {
+                        is AppResult.Success -> {
+                            signedIn = false
+                            isDemoSession = false
+                            error = null
+                        }
+                        is AppResult.Failure -> error = res.error.code
+                    }
+                    busy = false
+                }
+            },
+            onDismiss = { confirmDeleteAccount = false },
+        )
     }
 }
 

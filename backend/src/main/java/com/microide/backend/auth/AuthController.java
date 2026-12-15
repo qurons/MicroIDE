@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -151,6 +152,14 @@ class AuthController {
                 body.avatarColorIndex());
         audit.record(principal.userId(), "auth.profile.update", "user", updated.username(), AuditEvent.AuditOutcome.SUCCESS);
         return ProfileView.from(updated);
+    }
+
+    @DeleteMapping("/account")
+    ResponseEntity<Void> deleteAccount(HttpServletRequest request) {
+        AuthPrincipal principal = requirePrincipal(request);
+        authService.deleteAccount(principal.userId());
+        audit.record(principal.userId(), "auth.account.delete", "user", principal.userId(), AuditEvent.AuditOutcome.SUCCESS);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/token")

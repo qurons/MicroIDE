@@ -307,6 +307,7 @@ private fun ObsidianShell(
                         onSignUp = { email, pw, name, handle -> graph.signUp(email, pw, name, handle) },
                         onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
                         onSignOut = { graph.signOut() },
+                        onDeleteAccount = { graph.deleteCloudAccount() },
                         initialTab = current.initialTab,
                         bottomPadding = dockInset,
                     )
@@ -355,6 +356,7 @@ private fun ObsidianShell(
                         onSignUp = { email, pw, name, handle -> graph.signUp(email, pw, name, handle) },
                         onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
                         onSignOut = { graph.signOut() },
+                        onDeleteAccount = { graph.deleteCloudAccount() },
                         bottomPadding = dockInset,
                     )
                 }
