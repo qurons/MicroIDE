@@ -99,6 +99,9 @@ public class AuthService {
         UserAccount current = users.findById(id)
                 .orElseThrow(() -> new UnauthorizedException("user account not found"));
         String cleanDisplay = (displayName == null || displayName.isBlank()) ? current.displayName() : displayName.trim();
+        if (cleanDisplay.length() > 64) {
+            throw new IllegalArgumentException("Display name must be 64 characters or fewer.");
+        }
         String normUsername = (username == null || username.isBlank())
                 ? current.username()
                 : username.trim().replaceFirst("^@+", "").toLowerCase(Locale.ROOT);
@@ -106,7 +109,13 @@ public class AuthService {
             throw new IllegalArgumentException("Username must be 3-32 lowercase letters, digits, '.', '_' or '-'.");
         }
         String cleanRole = (roleTitle == null || roleTitle.isBlank()) ? current.roleTitle() : roleTitle.trim();
+        if (cleanRole.length() > 64) {
+            throw new IllegalArgumentException("Role title must be 64 characters or fewer.");
+        }
         String cleanOrg = (organization == null || organization.isBlank()) ? current.organization() : organization.trim();
+        if (cleanOrg.length() > 64) {
+            throw new IllegalArgumentException("Organization must be 64 characters or fewer.");
+        }
         int clampedColor = Math.max(0, Math.min(avatarColorIndex, 4));
         return users.updateProfile(id, cleanDisplay, normUsername, cleanRole, cleanOrg, clampedColor);
     }

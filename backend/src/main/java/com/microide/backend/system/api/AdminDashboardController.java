@@ -85,7 +85,7 @@ class AdminDashboardController {
                 workerEnabled,
                 compilerMode,
                 builds instanceof JdbcBuildRepository ? "PostgreSQL" : "InMemory",
-                storage instanceof S3ObjectStorageAdapter ? "S3 / MinIO" : "InMemory",
+                storage instanceof S3ObjectStorageAdapter ? "S3 (RustFS)" : "InMemory",
                 users.count(),
                 recentBuilds.size(),
                 BoardCatalog.all().size(),

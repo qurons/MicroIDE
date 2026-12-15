@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Required for HTTPS cloud builds, board/library catalogs, and account/project sync. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- USB Host is optional: the app still installs on devices without OTG (cloud build, editor). -->
     <uses-feature
         android:name="android.hardware.usb.host"
