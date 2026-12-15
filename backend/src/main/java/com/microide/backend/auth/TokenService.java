@@ -26,13 +26,23 @@ public class TokenService {
     private final byte[] secret;
     private final long accessTtlSeconds;
     private final long refreshTtlSeconds;
+    private final OidcJwksVerifier oidcVerifier;
     private final ObjectMapper json = new ObjectMapper();
     private final Set<String> revokedJtis = ConcurrentHashMap.newKeySet();
 
     public TokenService(String secret, long accessTtlSeconds, long refreshTtlSeconds) {
+        this(secret, accessTtlSeconds, refreshTtlSeconds, null);
+    }
+
+    public TokenService(
+            String secret,
+            long accessTtlSeconds,
+            long refreshTtlSeconds,
+            OidcJwksVerifier oidcVerifier) {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.accessTtlSeconds = accessTtlSeconds;
         this.refreshTtlSeconds = refreshTtlSeconds;
+        this.oidcVerifier = oidcVerifier;
     }
 
     public TokenPair issue(String userId, Set<Role> roles) {
@@ -46,11 +56,31 @@ public class TokenService {
     }
 
     public AuthPrincipal verify(String token) {
+        if (oidcVerifier != null && isRs256(token)) {
+            return oidcVerifier.verify(token);
+        }
         Map<String, Object> c = verifyClaims(token);
         if (!"access".equals(c.get("type"))) {
             throw new UnauthorizedException("not an access token");
         }
         return principalFrom(c);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean isRs256(String token) {
+        if (token == null) {
+            return false;
+        }
+        int dot = token.indexOf('.');
+        if (dot <= 0) {
+            return false;
+        }
+        try {
+            Map<String, Object> header = json.readValue(base64UrlDecode(token.substring(0, dot)), Map.class);
+            return "RS256".equals(header.get("alg"));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     public TokenPair refresh(String refreshToken) {

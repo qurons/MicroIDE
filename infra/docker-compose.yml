@@ -1,0 +1,69 @@
+# MicroIDE Full-Stack Local & Staging Compose (PostgreSQL 17 + MinIO S3 + Spring Boot Backend)
+# Usage:
+#   cp infra/.env.example infra/.env
+#   docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-microide}
+      POSTGRES_USER: ${DB_USER:-microide}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - microide_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in infra/.env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in infra/.env}
+    ports:
+      - "${S3_PORT:-9000}:9000"
+      - "${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - microide_minio_data:/data
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-microide}
+      DB_USER: ${DB_USER:-microide}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in infra/.env}
+      MICROIDE_PROJECTS_ENABLED: "true"
+      MICROIDE_WORKER_ENABLED: ${MICROIDE_WORKER_ENABLED:-true}
+      MICROIDE_WORKER_COMPILER: ${MICROIDE_WORKER_COMPILER:-local-sim}
+      MICROIDE_JWT_SECRET: ${MICROIDE_JWT_SECRET:?Set MICROIDE_JWT_SECRET in infra/.env}
+      MICROIDE_OIDC_JWKS_URL: ${MICROIDE_OIDC_JWKS_URL:-}
+      MICROIDE_OIDC_ISSUER: ${MICROIDE_OIDC_ISSUER:-}
+      MICROIDE_OIDC_AUDIENCE: ${MICROIDE_OIDC_AUDIENCE:-}
+      MICROIDE_S3_ENABLED: ${MICROIDE_S3_ENABLED:-false}
+      MICROIDE_S3_ENDPOINT: http://minio:9000
+      MICROIDE_S3_BUCKET: ${S3_BUCKET:-microide-artifacts}
+      MICROIDE_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      MICROIDE_S3_SECRET_KEY: ${S3_SECRET_KEY}
+
+volumes:
+  microide_pg_data:
+  microide_minio_data:
