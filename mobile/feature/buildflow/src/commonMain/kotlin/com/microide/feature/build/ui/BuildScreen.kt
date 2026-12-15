@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.workflow.BuildWorkflow
@@ -62,6 +65,7 @@ fun BuildScreen(
     onBack: () -> Unit,
     lockedDependencies: List<BuildLockedDependency> = emptyList(),
     selectedDeviceLabel: String? = null,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -87,9 +91,9 @@ fun BuildScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("Cloud Build", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.cloudBuildTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "arduino-cli 1.2.0 · isolated sandbox",
+                            strings.cloudBuildSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -159,7 +163,7 @@ fun BuildScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Locked libraries (${lockedDependencies.size}): " +
+                        "${strings.lockedLibsPrefix} (${lockedDependencies.size}): " +
                             lockedDependencies.joinToString { "${it.libraryId}@${it.version}" },
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
@@ -172,6 +176,7 @@ fun BuildScreen(
             // 4-Step Pipeline Stepper Card
             PipelineStepperCard(
                 state = state,
+                strings = strings,
                 selectedDeviceLabel = selectedDeviceLabel,
                 flashing = flashing,
                 flashStatus = flashStatus,
@@ -202,7 +207,7 @@ fun BuildScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                ConsoleContent(state = state)
+                ConsoleContent(state = state, strings = strings)
             }
 
             // Primary Action Row
@@ -224,7 +229,7 @@ fun BuildScreen(
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) {
-                    Text(if (busy) "Compiling Firmware…" else "▶ Start Cloud Build", style = MaterialTheme.typography.labelLarge)
+                    Text(if (busy) strings.compilingFirmware else strings.startCloudBuild, style = MaterialTheme.typography.labelLarge)
                 }
                 if (busy) {
                     OutlinedButton(
@@ -232,7 +237,7 @@ fun BuildScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(48.dp),
                     ) {
-                        Text("Cancel")
+                        Text(strings.cancel)
                     }
                 }
             }
@@ -243,6 +248,7 @@ fun BuildScreen(
 @Composable
 private fun PipelineStepperCard(
     state: BuildWorkflowState,
+    strings: AppStrings,
     selectedDeviceLabel: String? = null,
     flashing: Boolean = false,
     flashStatus: String? = null,
@@ -255,7 +261,7 @@ private fun PipelineStepperCard(
         is BuildWorkflowState.Succeeded -> 4
         is BuildWorkflowState.Failed, is BuildWorkflowState.Cancelled, is BuildWorkflowState.Offline -> 2
     }
-    val steps = listOf("Queue", "Prep", "Compile", "Pack")
+    val steps = listOf(strings.stepQueue, strings.stepPrep, strings.stepCompile, strings.stepPack)
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -322,7 +328,7 @@ private fun PipelineStepperCard(
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            "Firmware artifact ready (${state.artifactSize} bytes)",
+                            "${strings.artifactReadyPrefix} (${state.artifactSize} B)",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -343,9 +349,9 @@ private fun PipelineStepperCard(
                                 ),
                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                             ) {
-                                val target = selectedDeviceLabel ?: "USB Board"
+                                val target = selectedDeviceLabel ?: "USB"
                                 Text(
-                                    if (flashing) "Flashing $target…" else "⚡ Flash to $target",
+                                    if (flashing) "${strings.flashingPrefix} $target…" else "${strings.flashToPrefix} $target",
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -367,7 +373,7 @@ private fun PipelineStepperCard(
 }
 
 @Composable
-private fun ConsoleContent(state: BuildWorkflowState) {
+private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
     when (state) {
         BuildWorkflowState.Idle -> Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
@@ -380,7 +386,7 @@ private fun ConsoleContent(state: BuildWorkflowState) {
                 color = Color(0xFF64748B),
             )
             Text(
-                "[ready] Select a target board above and tap Start Cloud Build.",
+                strings.buildReadyHint,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF94A3B8),

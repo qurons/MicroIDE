@@ -186,5 +186,23 @@ class AppGraphWiringTest {
         // Flashing without selecting an authorized USB board fails cleanly with Device NOT_FOUND
         val artifact = com.microide.feature.usb.upload.FirmwareArtifact("esp32:esp32:esp32s3", "fw.bin", byteArrayOf(1, 2, 3))
         assertIs<AppResult.Failure>(graph2.flashFirmwareToSelectedDevice(artifact))
+
+        // Language (UZ/RU/EN) and UserProfile persist across restarts via Preferences
+        graph1.saveLanguage(com.microide.core.common.i18n.AppLanguage.RU)
+        graph1.saveUserProfile(
+            com.microide.core.common.profile.UserProfile(
+                displayName = "Kuranbay Quronov",
+                username = "qurons",
+                email = "dev@microide.uz",
+                role = "Embedded Lead",
+                organization = "MicroIDE",
+                avatarColorIndex = 2,
+            ),
+        )
+        val graph3 = AppGraph(logger = NoOpLogger, preferences = prefs)
+        assertEquals(com.microide.core.common.i18n.AppLanguage.RU, graph3.language.value)
+        assertEquals("Kuranbay Quronov", graph3.userProfile.value.displayName)
+        assertEquals("KQ", graph3.userProfile.value.initials())
+        assertEquals(2, graph3.userProfile.value.avatarColorIndex)
     }
 }

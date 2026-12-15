@@ -32,6 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.app.auth.AccountContent
 import com.microide.app.designsystem.ThemeMode
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
+import com.microide.core.common.profile.UserProfile
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.security.AuthTokens
 import com.microide.core.common.security.SecureTokenStore
@@ -43,8 +47,7 @@ import com.microide.feature.catalog.library.LibraryRepository
 import com.microide.feature.catalog.library.ProjectLibraryManager
 
 /**
- * Obsidian Studio unified Hub screen combining Boards, Libraries, and Account/Appearance
- * behind a clean segmented switcher — matches Proposal 1 Screen 6.
+ * Obsidian Studio unified Hub & Profile screen combining Boards, Libraries, and User Profile / Language / Security.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,12 +58,20 @@ fun HubScreen(
     libraryRepository: LibraryRepository,
     libraryManager: ProjectLibraryManager,
     tokenStore: SecureTokenStore,
+    userProfile: UserProfile,
+    onSaveProfile: (UserProfile) -> Unit,
+    projectCount: Int,
+    fileCount: Int,
+    activeBoardShort: String,
+    language: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    strings: AppStrings = Strings.of(language),
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSignIn: suspend (String) -> AppResult<AuthTokens>,
     onSignInOfflineDemo: (String) -> Unit,
     onSignOut: suspend () -> Unit,
-    initialTab: Int = 0,
+    initialTab: Int = 2,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 2)) }
@@ -72,9 +83,9 @@ fun HubScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("Studio Hub", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.studioHubTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Boards, Libraries & Security",
+                            strings.studioHubSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -100,7 +111,7 @@ fun HubScreen(
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("Boards", "Libraries", "Account").forEachIndexed { idx, label ->
+                    listOf(strings.tabBoards, strings.tabLibraries, strings.tabProfile).forEachIndexed { idx, label ->
                         val active = idx == selectedTab
                         Box(
                             modifier = Modifier
@@ -129,6 +140,7 @@ fun HubScreen(
                         initialConfig = initialBoardConfig,
                         onBack = {},
                         onBoardSelected = onBoardSelected,
+                        strings = strings,
                         showTopBar = false,
                         bottomPadding = bottomPadding,
                     )
@@ -136,11 +148,20 @@ fun HubScreen(
                         repository = libraryRepository,
                         manager = libraryManager,
                         onBack = {},
+                        strings = strings,
                         showTopBar = false,
                         bottomPadding = bottomPadding,
                     )
                     else -> AccountContent(
                         tokenStore = tokenStore,
+                        userProfile = userProfile,
+                        onSaveProfile = onSaveProfile,
+                        projectCount = projectCount,
+                        fileCount = fileCount,
+                        activeBoardShort = activeBoardShort,
+                        language = language,
+                        onSelectLanguage = onSelectLanguage,
+                        strings = strings,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
                         onSignIn = onSignIn,

@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.feature.editor.api.EditorRange
 import com.microide.feature.editor.api.EditorTheme
 import com.microide.feature.editor.engine.EditorEngine
@@ -58,6 +61,7 @@ fun ProjectEditorScreen(
     darkTheme: Boolean,
     onBack: () -> Unit,
     boardLabel: String = "ESP32S3",
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onOpenFiles: (() -> Unit)? = null,
     onOpenFile: ((FilePath) -> Unit)? = null,
     onRunBuild: (() -> Unit)? = null,
@@ -118,7 +122,7 @@ fun ProjectEditorScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Text(
-                            text = if (onOpenFiles != null) "Files" else "Back",
+                            text = if (onOpenFiles != null) strings.filesBtn else strings.back,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -149,8 +153,8 @@ fun ProjectEditorScreen(
                     Surface(
                         onClick = {
                             when (val result = binding.save()) {
-                                is FileResult.Ok -> message = "Saved"
-                                is FileResult.Err -> message = "Save failed: ${result.error}"
+                                is FileResult.Ok -> message = strings.savedMsg
+                                is FileResult.Err -> message = "${result.error}"
                             }
                             dirty = binding.hasUnsavedChanges()
                         },
@@ -159,7 +163,7 @@ fun ProjectEditorScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Text(
-                            text = "Save",
+                            text = strings.save,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -180,7 +184,7 @@ fun ProjectEditorScreen(
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                         ) {
-                            Text("▶ Run", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.runBtn, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -255,21 +259,21 @@ fun ProjectEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = message ?: if (dirty) "● Unsaved edits" else "✓ Ready · 0 errors",
+                    text = message ?: if (dirty) strings.unsavedEdits else strings.readyZeroErrors,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (dirty) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Undo",
+                    text = strings.undo,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { controller.undo() },
                 )
                 Text(
-                    text = "Redo",
+                    text = strings.redo,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,

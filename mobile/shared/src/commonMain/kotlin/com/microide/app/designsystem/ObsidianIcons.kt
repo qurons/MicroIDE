@@ -206,4 +206,17 @@ object ObsidianIcons {
             }
         }
     }
+
+    val User: ImageVector by lazy {
+        icon("User") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(12f, 4f)
+                arcToRelative(4f, 4f, 0f, true, false, 0f, 8f)
+                arcToRelative(4f, 4f, 0f, true, false, 0f, -8f)
+                moveTo(4f, 20f)
+                curveTo(4f, 16.5f, 7.5f, 14f, 12f, 14f)
+                curveTo(16.5f, 14f, 20f, 16.5f, 20f, 20f)
+            }
+        }
+    }
 }

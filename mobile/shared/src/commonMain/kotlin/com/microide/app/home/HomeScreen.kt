@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -41,27 +42,37 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.microide.app.auth.AvatarPalette
 import com.microide.app.designsystem.MicroIdeCard
 import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.designsystem.MinTouchTarget
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.app.designsystem.ResponsiveBreakpoints
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
+import com.microide.core.common.profile.UserProfile
 import com.microide.feature.project.Project
 import com.microide.feature.project.ProjectTemplate
 import com.microide.feature.project.ProjectTemplates
 
 /**
- * Obsidian Studio Home Dashboard (Proposal 1 — Dark & Light):
- * Active hardware card, quick-start templates, recent sketches, studio tools grid,
- * and instant Light/Dark appearance toggle.
+ * Obsidian Studio Home Dashboard (Dark & Light, UZ / RU / EN):
+ * Top bar with User Profile Avatar, instant Language pill, Light/Dark toggle, active hardware card,
+ * quick-start templates, recent sketches, and studio workspace tools grid.
  */
 @Composable
 fun HomeScreen(
     activeBoardFqbn: String = "esp32:esp32:esp32s3",
     recentProjects: List<Project> = emptyList(),
+    userProfile: UserProfile = UserProfile(),
+    language: AppLanguage = AppLanguage.UZ,
+    strings: AppStrings = Strings.of(language),
     isDarkTheme: Boolean = true,
     onToggleTheme: () -> Unit = {},
+    onCycleLanguage: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     onFeatureClick: (String) -> Unit = {},
     onTemplateClick: (ProjectTemplate) -> Unit = {},
     onOpenRecentProject: (Project) -> Unit = {},
@@ -77,14 +88,15 @@ fun HomeScreen(
         activeBoardFqbn.contains("esp32", ignoreCase = true) -> "CDC-ACM · 303A:1001 · 115200"
         else -> "STK500v1 · 2341:0043 · 115200"
     }
+    val avatarColor = AvatarPalette[userProfile.avatarColorIndex.coerceIn(AvatarPalette.indices)]
 
     val tools = listOf(
-        ToolTile("projects", "Projects", "Templates & local sketches", ObsidianIcons.Folder),
-        ToolTile("files", "File Explorer", "Atomic workspace tree", ObsidianIcons.Code),
-        ToolTile("devices", "USB Devices", "OTG discovery & chipset", ObsidianIcons.Usb),
-        ToolTile("boards", "Board Manager", "Cores & flash options", ObsidianIcons.Chip),
-        ToolTile("libraries", "Libraries", "Registry & lockfile", ObsidianIcons.Bolt),
-        ToolTile("account", "Security", "Keystore & theme", ObsidianIcons.Shield),
+        ToolTile("projects", strings.tileProjectsTitle, strings.tileProjectsSub, ObsidianIcons.Folder),
+        ToolTile("files", strings.tileFilesTitle, strings.tileFilesSub, ObsidianIcons.Code),
+        ToolTile("devices", strings.tileUsbTitle, strings.tileUsbSub, ObsidianIcons.Usb),
+        ToolTile("boards", strings.tileBoardsTitle, strings.tileBoardsSub, ObsidianIcons.Chip),
+        ToolTile("libraries", strings.tileLibrariesTitle, strings.tileLibrariesSub, ObsidianIcons.Bolt),
+        ToolTile("account", strings.tileProfileTitle, strings.tileProfileSub, ObsidianIcons.User),
     )
 
     BoxWithConstraints(
@@ -105,7 +117,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            // 1. Studio Header Bar
+            // 1. Studio Header Bar with Language Pill, Theme Toggle, and Profile Avatar
             item(span = { GridItemSpan(gridCols) }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -120,19 +132,32 @@ fun HomeScreen(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = "Embedded Studio · v1.0",
+                            text = strings.appSubtitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        ObsidianStatusPill(
-                            label = "USB OTG",
-                            modifier = Modifier.clickable { onFeatureClick("devices") },
-                        )
+                        // Quick UZ / RU / EN language switcher pill
+                        Surface(
+                            onClick = onCycleLanguage,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.semantics { contentDescription = "Language ${language.shortLabel}" },
+                        ) {
+                            Text(
+                                text = language.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
                         // Instant Dark / Light Toggle
                         Surface(
                             onClick = onToggleTheme,
@@ -140,7 +165,7 @@ fun HomeScreen(
                             shape = CircleShape,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .semantics {
                                     contentDescription = if (isDarkTheme) "Switch to Light mode" else "Switch to Dark mode"
                                 },
@@ -150,7 +175,25 @@ fun HomeScreen(
                                     imageVector = if (isDarkTheme) ObsidianIcons.Sun else ObsidianIcons.Moon,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                        // User Profile Avatar Circle
+                        Surface(
+                            onClick = onOpenProfile,
+                            color = avatarColor,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .semantics { contentDescription = strings.profileTitle },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = userProfile.initials(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
                                 )
                             }
                         }
@@ -202,7 +245,7 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        ObsidianStatusPill(label = "READY")
+                        ObsidianStatusPill(label = strings.readyBadge)
                     }
 
                     Row(
@@ -212,23 +255,23 @@ fun HomeScreen(
                         Button(
                             onClick = { onFeatureClick("build") },
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(ObsidianIcons.Play, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text("  Build", style = MaterialTheme.typography.labelMedium)
+                            Icon(ObsidianIcons.Play, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Text("  ${strings.actionBuild}", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                         QuickPillAction(
-                            label = "Code",
+                            label = strings.actionCode,
                             onClick = { onFeatureClick("code_direct") },
                             modifier = Modifier.weight(1f),
                         )
                         QuickPillAction(
-                            label = "Monitor",
+                            label = strings.actionMonitor,
                             onClick = { onFeatureClick("serial") },
                             modifier = Modifier.weight(1f),
                         )
@@ -245,13 +288,13 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "QUICK START TEMPLATES",
+                            text = strings.quickStartTemplates,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "+ New sketch",
+                            text = strings.newSketchLink,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -294,12 +337,12 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Recent Sketches (when present)
+            // 4. Recent Sketches
             if (recentProjects.isNotEmpty()) {
                 item(span = { GridItemSpan(gridCols) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "RECENT SKETCHES",
+                            text = strings.recentSketches,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,7 +379,7 @@ fun HomeScreen(
             // 5. Studio Modules Section Header
             item(span = { GridItemSpan(gridCols) }) {
                 Text(
-                    text = "STUDIO WORKSPACE",
+                    text = strings.studioWorkspace,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -370,12 +413,14 @@ private fun QuickPillAction(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.heightIn(min = 40.dp),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -2,6 +2,7 @@ package com.microide.app.auth
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.microide.app.designsystem.MicroIdeCard
@@ -44,21 +47,41 @@ import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.app.designsystem.ThemeMode
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
+import com.microide.core.common.profile.UserProfile
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.security.AuthTokens
 import com.microide.core.common.security.SecureTokenStore
 import kotlinx.coroutines.launch
 
+/** Curated Obsidian Studio avatar accent colors (readable with white initials). */
+val AvatarPalette = listOf(
+    Color(0xFF0284C7), // Cyan Blue
+    Color(0xFF059669), // Emerald
+    Color(0xFFD97706), // Amber
+    Color(0xFF7C3AED), // Violet
+    Color(0xFFE11D48), // Rose
+)
+
 /**
- * Obsidian Studio Account, Security & Appearance screen (MI-103 / MI-150):
- * Authenticates via live backend `/api/v1/auth/token`, persists JWT tokens in hardware-backed
- * [SecureTokenStore] (Android Keystore / Apple Keychain), and persists Obsidian Dark/Light theme mode.
+ * Obsidian Studio User Profile, Language (`UZ` / `RU` / `EN`), Appearance (`Dark` / `Light` / `System`),
+ * and Hardware-Backed Cloud Session screen (MI-103 / MI-150).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(
     tokenStore: SecureTokenStore,
     onBack: () -> Unit,
+    userProfile: UserProfile = UserProfile(),
+    onSaveProfile: (UserProfile) -> Unit = {},
+    projectCount: Int = 1,
+    fileCount: Int = 3,
+    activeBoardShort: String = "ESP32S3",
+    language: AppLanguage = AppLanguage.UZ,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+    strings: AppStrings = Strings.of(language),
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     onSignIn: suspend (String) -> AppResult<AuthTokens> = { id ->
@@ -81,9 +104,9 @@ fun AccountScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = {
                         Column {
-                            Text("Account & Security", style = MaterialTheme.typography.titleLarge)
+                            Text(strings.profileTitle, style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Keystore cloud session & theme",
+                                strings.profileSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -91,7 +114,7 @@ fun AccountScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(ObsidianIcons.Back, contentDescription = "Back")
+                            Icon(ObsidianIcons.Back, contentDescription = strings.back)
                         }
                     },
                 )
@@ -99,6 +122,14 @@ fun AccountScreen(
         ) { padding ->
             AccountContent(
                 tokenStore = tokenStore,
+                userProfile = userProfile,
+                onSaveProfile = onSaveProfile,
+                projectCount = projectCount,
+                fileCount = fileCount,
+                activeBoardShort = activeBoardShort,
+                language = language,
+                onSelectLanguage = onSelectLanguage,
+                strings = strings,
                 themeMode = themeMode,
                 onSelectThemeMode = onSelectThemeMode,
                 onSignIn = onSignIn,
@@ -113,6 +144,14 @@ fun AccountScreen(
     } else {
         AccountContent(
             tokenStore = tokenStore,
+            userProfile = userProfile,
+            onSaveProfile = onSaveProfile,
+            projectCount = projectCount,
+            fileCount = fileCount,
+            activeBoardShort = activeBoardShort,
+            language = language,
+            onSelectLanguage = onSelectLanguage,
+            strings = strings,
             themeMode = themeMode,
             onSelectThemeMode = onSelectThemeMode,
             onSignIn = onSignIn,
@@ -126,6 +165,14 @@ fun AccountScreen(
 @Composable
 internal fun AccountContent(
     tokenStore: SecureTokenStore,
+    userProfile: UserProfile,
+    onSaveProfile: (UserProfile) -> Unit,
+    projectCount: Int,
+    fileCount: Int,
+    activeBoardShort: String,
+    language: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    strings: AppStrings,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSignIn: suspend (String) -> AppResult<AuthTokens>,
@@ -136,10 +183,21 @@ internal fun AccountContent(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(tokenStore.read() != null) }
     var isDemoSession by remember { mutableStateOf(tokenStore.read()?.accessToken?.startsWith("demo-local-") == true) }
-    var userId by remember { mutableStateOf("") }
+    var userId by remember(userProfile.email) { mutableStateOf(userProfile.email) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    // Inline profile editing state
+    var editingProfile by remember { mutableStateOf(false) }
+    var editName by remember(userProfile) { mutableStateOf(userProfile.displayName) }
+    var editHandle by remember(userProfile) { mutableStateOf(userProfile.username) }
+    var editEmail by remember(userProfile) { mutableStateOf(userProfile.email) }
+    var editRole by remember(userProfile) { mutableStateOf(userProfile.role) }
+    var editOrg by remember(userProfile) { mutableStateOf(userProfile.organization) }
+    var editColor by remember(userProfile) { mutableStateOf(userProfile.avatarColorIndex) }
+
     val spacing = MicroIdeTheme.spacing
+    val avatarColor = AvatarPalette[userProfile.avatarColorIndex.coerceIn(AvatarPalette.indices)]
 
     Column(
         modifier = modifier
@@ -147,17 +205,199 @@ internal fun AccountContent(
             .padding(horizontal = spacing.lg, vertical = spacing.md),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        // Appearance Selector Card (Obsidian Dark / Obsidian Light / System)
+        // 1. User Profile Hero Card
+        MicroIdeCard(highlighted = true) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(avatarColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = userProfile.initials(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(userProfile.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            userProfile.formattedHandle(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "${userProfile.role} · ${userProfile.organization}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (userProfile.email.isNotBlank()) {
+                            Text(
+                                userProfile.email,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    onClick = { editingProfile = !editingProfile },
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(
+                        text = if (editingProfile) strings.cancel else strings.editProfile,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            // Workspace Quick Stats Row
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ProfileStatPill(value = "$projectCount", label = strings.statProjects, modifier = Modifier.weight(1f))
+                ProfileStatPill(value = "$fileCount", label = strings.statFiles, modifier = Modifier.weight(1f))
+                ProfileStatPill(value = activeBoardShort, label = strings.statBoard, modifier = Modifier.weight(1f))
+            }
+
+            // Inline Profile Editor
+            if (editingProfile) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        strings.avatarColorLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AvatarPalette.forEachIndexed { idx, color ->
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (editColor == idx) 3.dp else 1.dp,
+                                        color = if (editColor == idx) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { editColor = idx },
+                            )
+                        }
+                    }
+                    MicroIdeTextField(value = editName, onValueChange = { editName = it }, label = strings.displayNameLabel)
+                    MicroIdeTextField(value = editHandle, onValueChange = { editHandle = it }, label = strings.usernameLabel)
+                    MicroIdeTextField(value = editEmail, onValueChange = { editEmail = it }, label = strings.emailLabel)
+                    MicroIdeTextField(value = editRole, onValueChange = { editRole = it }, label = strings.roleLabel)
+                    MicroIdeTextField(value = editOrg, onValueChange = { editOrg = it }, label = strings.organizationLabel)
+                    MicroIdePrimaryButton(
+                        label = strings.saveProfile,
+                        onClick = {
+                            onSaveProfile(
+                                UserProfile(
+                                    displayName = editName,
+                                    username = editHandle,
+                                    email = editEmail,
+                                    role = editRole,
+                                    organization = editOrg,
+                                    avatarColorIndex = editColor,
+                                ),
+                            )
+                            editingProfile = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        // 2. Language Selector Card (O'zbekcha / Русский / English)
         MicroIdeCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Persisted across restarts · Obsidian Studio",
+                        strings.languageSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ObsidianStatusPill(
+                    label = language.shortLabel,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    dotColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = language == lang
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable { onSelectLanguage(lang) }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = lang.nativeName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Appearance Selector Card (Dark / Light / System)
+        MicroIdeCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.appearanceTitle, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        strings.appearanceSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -180,9 +420,9 @@ internal fun AccountContent(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(
-                        ThemeMode.DARK to "Dark",
-                        ThemeMode.LIGHT to "Light",
-                        ThemeMode.SYSTEM to "System",
+                        ThemeMode.DARK to strings.themeDark,
+                        ThemeMode.LIGHT to strings.themeLight,
+                        ThemeMode.SYSTEM to strings.themeSystem,
                     ).forEach { (mode, label) ->
                         val selected = themeMode == mode
                         Box(
@@ -206,7 +446,7 @@ internal fun AccountContent(
             }
         }
 
-        // Security Status Card
+        // 4. Cloud Account & Hardware Security Card
         MicroIdeCard(highlighted = signedIn) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -232,20 +472,11 @@ internal fun AccountContent(
                     Column {
                         Text(
                             when {
-                                !signedIn -> "Offline Mode"
-                                isDemoSession -> "Local Demo Session"
-                                else -> "Cloud Session Active"
+                                !signedIn -> strings.offlineMode
+                                isDemoSession -> strings.localDemoSession
+                                else -> strings.cloudSessionActive
                             },
                             style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            when {
-                                !signedIn -> "Not signed in to Cloud Build"
-                                isDemoSession -> "Keystore encrypted · offline demo mode"
-                                else -> "Live JWT · AES-256-GCM Keystore encrypted"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -261,7 +492,7 @@ internal fun AccountContent(
                 )
             }
             Text(
-                "Authentication tokens are stored exclusively in hardware-backed SecureTokenStore (Android Keystore / Apple Keychain) and are never written to plain preferences.",
+                strings.keystoreNotice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -270,23 +501,23 @@ internal fun AccountContent(
 
         if (!signedIn) {
             MicroIdeCard {
-                Text("Sign in to MicroIDE Cloud", style = MaterialTheme.typography.titleSmall)
+                Text(strings.cloudSignInHeading, style = MaterialTheme.typography.titleSmall)
                 MicroIdeTextField(
                     value = userId,
                     onValueChange = {
                         userId = it
                         error = null
                     },
-                    label = "Developer ID or Email",
+                    label = strings.devIdHint,
                     errorMessage = error,
                 )
                 MicroIdePrimaryButton(
-                    label = if (busy) "Signing in…" else "Sign in to Cloud Build & Sync",
+                    label = if (busy) strings.signingInBtn else strings.signInCloudBtn,
                     enabled = !busy,
                     onClick = {
                         val trimmed = userId.trim()
                         if (trimmed.isEmpty()) {
-                            error = "Enter your developer ID or email"
+                            error = strings.devIdHint
                         } else {
                             busy = true
                             error = null
@@ -297,7 +528,7 @@ internal fun AccountContent(
                                         isDemoSession = false
                                     }
                                     is AppResult.Failure -> {
-                                        error = "Sign-in failed (${result.error.code})"
+                                        error = "${result.error.code}"
                                     }
                                 }
                                 busy = false
@@ -308,9 +539,9 @@ internal fun AccountContent(
                 )
                 if (error != null) {
                     MicroIdeSecondaryButton(
-                        label = "Continue with local demo session",
+                        label = strings.demoFallbackBtn,
                         onClick = {
-                            val trimmed = userId.trim().ifEmpty { "developer" }
+                            val trimmed = userId.trim().ifEmpty { userProfile.username }
                             onSignInOfflineDemo(trimmed)
                             signedIn = true
                             isDemoSession = true
@@ -322,7 +553,7 @@ internal fun AccountContent(
             }
         } else {
             MicroIdeSecondaryButton(
-                label = if (busy) "Signing out…" else "Sign out & wipe stored tokens",
+                label = strings.signOutBtn,
                 enabled = !busy,
                 onClick = {
                     busy = true
@@ -334,6 +565,34 @@ internal fun AccountContent(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileStatPill(value: String, label: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.feature.usb.serial.LineEnding
 import com.microide.feature.usb.serial.SerialSettings
 import kotlinx.coroutines.launch
@@ -59,6 +62,7 @@ fun SerialMonitorScreen(
     monitor: SerialMonitor,
     onBack: () -> Unit,
     transportLabel: String = "Demo Loopback",
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onOpenDevices: (() -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -79,7 +83,7 @@ fun SerialMonitorScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("Serial Monitor", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.serialMonitorTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
                             "${ui.settings.baudRate} ${ui.settings.dataBits}${ui.settings.parity.name.first()}${ui.settings.stopBits.code} · $transportLabel",
                             style = MaterialTheme.typography.labelSmall,
@@ -131,6 +135,7 @@ fun SerialMonitorScreen(
                 settings = ui.settings,
                 displayMode = ui.displayMode,
                 paused = ui.paused,
+                strings = strings,
                 onBaud = { baud -> scope.launch { monitor.connect(scope, ui.settings.copy(baudRate = baud)) } },
                 onToggleMode = {
                     monitor.setDisplayMode(if (ui.displayMode == DisplayMode.ASCII) DisplayMode.HEX else DisplayMode.ASCII)
@@ -150,7 +155,7 @@ fun SerialMonitorScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                LogList(ui)
+                LogList(ui, strings)
             }
 
             StatusLine(ui)
@@ -160,6 +165,7 @@ fun SerialMonitorScreen(
                 mode = txMode,
                 lineEnding = lineEnding,
                 enabled = ui.isConnected,
+                strings = strings,
                 onText = { txText = it },
                 onMode = { txMode = it },
                 onLineEnding = { lineEnding = it },
@@ -176,8 +182,8 @@ fun SerialMonitorScreen(
     if (showExport) {
         AlertDialog(
             onDismissRequest = { showExport = false },
-            confirmButton = { TextButton(onClick = { showExport = false }) { Text("Close") } },
-            title = { Text("Export serial log") },
+            confirmButton = { TextButton(onClick = { showExport = false }) { Text(strings.close) } },
+            title = { Text(strings.exportSerialLogTitle) },
             text = { Text(monitor.export().ifEmpty { "(empty)" }, fontFamily = FontFamily.Monospace) },
         )
     }
@@ -188,6 +194,7 @@ private fun ControlRow(
     settings: SerialSettings,
     displayMode: DisplayMode,
     paused: Boolean,
+    strings: AppStrings,
     onBaud: (Int) -> Unit,
     onToggleMode: () -> Unit,
     onTogglePause: () -> Unit,
@@ -225,12 +232,12 @@ private fun ControlRow(
         }
         ActionChip(label = displayMode.name, onClick = onToggleMode)
         ActionChip(
-            label = if (paused) "Resume" else "Pause",
+            label = if (paused) strings.resume else strings.pause,
             highlighted = paused,
             onClick = onTogglePause,
         )
-        ActionChip(label = "Clear", onClick = onClear)
-        ActionChip(label = "Export", onClick = onExport)
+        ActionChip(label = strings.clear, onClick = onClear)
+        ActionChip(label = strings.export, onClick = onExport)
     }
 }
 
@@ -269,11 +276,11 @@ private fun StatusLine(ui: SerialMonitorUiState) {
 }
 
 @Composable
-private fun LogList(ui: SerialMonitorUiState) {
+private fun LogList(ui: SerialMonitorUiState, strings: AppStrings) {
     if (ui.entries.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(14.dp)) {
             Text(
-                "[serial] Listening on ${ui.settings.baudRate} baud… Type a command below to test TX/RX.",
+                strings.serialListeningHint,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF64748B),
@@ -324,6 +331,7 @@ private fun TxRow(
     mode: TxMode,
     lineEnding: LineEnding,
     enabled: Boolean,
+    strings: AppStrings,
     onText: (String) -> Unit,
     onMode: (TxMode) -> Unit,
     onLineEnding: (LineEnding) -> Unit,
@@ -383,7 +391,7 @@ private fun TxRow(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                placeholder = { Text(if (mode == TxMode.HEX) "e.g. 48 65 6c 6c 6f" else "Send serial command (TX)…") },
+                placeholder = { Text(if (mode == TxMode.HEX) "e.g. 48 65 6c 6c 6f" else strings.sendCommandHint) },
             )
             Button(
                 onClick = onSend,
@@ -394,7 +402,7 @@ private fun TxRow(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Text("Send")
+                Text(strings.send)
             }
         }
     }

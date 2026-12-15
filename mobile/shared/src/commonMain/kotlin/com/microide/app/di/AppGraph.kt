@@ -2,8 +2,10 @@ package com.microide.app.di
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.microide.app.designsystem.ThemeMode
+import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.logging.Logger
 import com.microide.core.common.logging.NoOpLogger
+import com.microide.core.common.profile.UserProfile
 import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.result.DeviceKind
@@ -303,6 +305,46 @@ class AppGraph(
         preferences.putString(PREF_THEME_MODE, mode.name)
     }
 
+    /** Persistent UI language (`UZ` / `RU` / `EN`), defaulting to Uzbek (`UZ`). */
+    private val _language = MutableStateFlow(AppLanguage.fromCode(preferences.getString(PREF_LANGUAGE)))
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    fun saveLanguage(lang: AppLanguage) {
+        preferences.putString(PREF_LANGUAGE, lang.code)
+        _language.value = lang
+    }
+
+    /** Persistent local developer profile (avatar color, display name, handle, role, organization). */
+    private val _userProfile = MutableStateFlow(readUserProfile())
+    val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
+
+    private fun readUserProfile(): UserProfile = UserProfile(
+        displayName = preferences.getString(PREF_PROFILE_NAME) ?: "Embedded Developer",
+        username = preferences.getString(PREF_PROFILE_USERNAME) ?: "microide_dev",
+        email = preferences.getString(PREF_PROFILE_EMAIL) ?: "",
+        role = preferences.getString(PREF_PROFILE_ROLE) ?: "Hardware & Firmware Engineer",
+        organization = preferences.getString(PREF_PROFILE_ORG) ?: "MicroIDE Lab",
+        avatarColorIndex = (preferences.getLong(PREF_PROFILE_COLOR) ?: 0L).toInt().coerceIn(0, 4),
+    )
+
+    fun saveUserProfile(profile: UserProfile) {
+        val clean = profile.copy(
+            displayName = profile.displayName.trim().ifEmpty { "Embedded Developer" },
+            username = profile.username.trim().removePrefix("@").ifEmpty { "microide_dev" },
+            email = profile.email.trim(),
+            role = profile.role.trim().ifEmpty { "Hardware & Firmware Engineer" },
+            organization = profile.organization.trim().ifEmpty { "MicroIDE Lab" },
+            avatarColorIndex = profile.avatarColorIndex.coerceIn(0, 4),
+        )
+        preferences.putString(PREF_PROFILE_NAME, clean.displayName)
+        preferences.putString(PREF_PROFILE_USERNAME, clean.username)
+        preferences.putString(PREF_PROFILE_EMAIL, clean.email)
+        preferences.putString(PREF_PROFILE_ROLE, clean.role)
+        preferences.putString(PREF_PROFILE_ORG, clean.organization)
+        preferences.putLong(PREF_PROFILE_COLOR, clean.avatarColorIndex.toLong())
+        _userProfile.value = clean
+    }
+
     private val _activeProjectDraft = MutableStateFlow(
         ProjectDraft(
             id = "draft-1",
@@ -338,8 +380,15 @@ class AppGraph(
 
     private companion object {
         const val PREF_THEME_MODE = "ui.theme_mode"
+        const val PREF_LANGUAGE = "ui.language"
         const val PREF_BOARD_FQBN = "workspace.board_fqbn"
         const val PREF_PROJECTS_REGISTRY = "workspace.projects_json"
+        const val PREF_PROFILE_NAME = "profile.display_name"
+        const val PREF_PROFILE_USERNAME = "profile.username"
+        const val PREF_PROFILE_EMAIL = "profile.email"
+        const val PREF_PROFILE_ROLE = "profile.role"
+        const val PREF_PROFILE_ORG = "profile.org"
+        const val PREF_PROFILE_COLOR = "profile.avatar_color"
         const val DEMO_TOKEN_PREFIX = "demo-local-"
     }
 }

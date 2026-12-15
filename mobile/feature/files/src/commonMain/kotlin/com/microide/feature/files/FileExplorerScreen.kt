@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 
 /**
  * Obsidian Studio Project File Explorer (MI-022):
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 fun FileExplorerScreen(
     store: ProjectFileStore,
     onBack: () -> Unit,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onOpenInEditor: ((FilePath) -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -69,16 +73,16 @@ fun FileExplorerScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("Project Files", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.projectFilesTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Atomic Disk Store · Sandboxed",
+                            strings.atomicStoreSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
+                    TextButton(onClick = onBack) { Text(strings.back) }
                 },
                 actions = {
                     Surface(
@@ -88,7 +92,7 @@ fun FileExplorerScreen(
                         modifier = Modifier.padding(end = 6.dp),
                     ) {
                         Text(
-                            "+ File",
+                            strings.addFile,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -103,7 +107,7 @@ fun FileExplorerScreen(
                         modifier = Modifier.padding(end = 10.dp),
                     ) {
                         Text(
-                            "+ Dir",
+                            strings.addDir,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -126,7 +130,7 @@ fun FileExplorerScreen(
                 onValueChange = { search = it },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                placeholder = { Text("Filter project files…") },
+                placeholder = { Text(strings.filterFilesHint) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -155,7 +159,7 @@ fun FileExplorerScreen(
                 if (flat.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            "No matching files in workspace",
+                            strings.noMatchingFiles,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -210,7 +214,7 @@ fun FileExplorerScreen(
                                 )
                                 if (!node.isDirectory && onOpenInEditor != null) {
                                     Text(
-                                        text = "Edit",
+                                        text = strings.edit,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -220,7 +224,7 @@ fun FileExplorerScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Rename",
+                                    text = strings.rename,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -228,7 +232,7 @@ fun FileExplorerScreen(
                                         .padding(horizontal = 4.dp, vertical = 4.dp),
                                 )
                                 Text(
-                                    text = "Del",
+                                    text = strings.delete,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier
@@ -257,9 +261,9 @@ fun FileExplorerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Atomic Disk Persistence Active", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.atomicActiveTitle, style = MaterialTheme.typography.labelLarge)
                         Text(
-                            "Temp-file rename saves · Path traversal protection",
+                            strings.atomicActiveSub,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -269,7 +273,7 @@ fun FileExplorerScreen(
                         shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(
-                            "SAFE",
+                            strings.safeBadge,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -318,9 +322,9 @@ fun FileExplorerScreen(
                     error = result.toErrorOrNull()
                     version++
                     dialog = null
-                }) { Text("Save") }
+                }) { Text(strings.save) }
             },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text(strings.cancel) } },
         )
     }
 }

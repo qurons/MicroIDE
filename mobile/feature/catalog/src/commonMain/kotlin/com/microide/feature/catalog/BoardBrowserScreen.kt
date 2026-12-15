@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
 import kotlinx.coroutines.delay
 
@@ -51,6 +54,7 @@ fun BoardBrowserScreen(
     onBack: () -> Unit,
     onBoardSelected: (BoardConfig) -> Unit,
     initialConfig: BoardConfig? = null,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     showTopBar: Boolean = true,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -62,15 +66,15 @@ fun BoardBrowserScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = {
                         Column {
-                            Text("Board Manager", style = MaterialTheme.typography.titleLarge)
+                            Text(strings.boardManagerTitle, style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Curated hardware cores & upload options",
+                                strings.tileBoardsSub,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
                 )
             },
         ) { padding ->
@@ -78,6 +82,7 @@ fun BoardBrowserScreen(
                 repository = repository,
                 initialConfig = initialConfig,
                 onBoardSelected = onBoardSelected,
+                strings = strings,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 bottomPadding = bottomPadding,
             )
@@ -87,6 +92,7 @@ fun BoardBrowserScreen(
             repository = repository,
             initialConfig = initialConfig,
             onBoardSelected = onBoardSelected,
+            strings = strings,
             modifier = Modifier.fillMaxSize(),
             bottomPadding = bottomPadding,
         )
@@ -98,6 +104,7 @@ private fun BoardBrowserContent(
     repository: BoardRepository,
     initialConfig: BoardConfig?,
     onBoardSelected: (BoardConfig) -> Unit,
+    strings: AppStrings,
     modifier: Modifier = Modifier,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -129,7 +136,7 @@ private fun BoardBrowserContent(
             onValueChange = { query = it },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
-            placeholder = { Text("Search boards (e.g. ESP32-S3, Uno)…") },
+            placeholder = { Text(strings.searchBoardsHint) },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -140,7 +147,7 @@ private fun BoardBrowserContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Offline mode — showing cached board catalog",
+                    strings.offlineBoardsBanner,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -161,15 +168,15 @@ private fun BoardBrowserContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Backend catalog offline", style = MaterialTheme.typography.titleSmall)
+                        Text(strings.backendOfflineTitle, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Start MicroIDE backend or reconnect to sync ($code)",
+                            code,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
-                        Text("Retry")
+                        Text(strings.retry)
                     }
                 }
             }
@@ -244,7 +251,7 @@ private fun BoardBrowserContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    TextButton(onClick = { selected = null }) { Text("← All boards") }
+                    TextButton(onClick = { selected = null }) { Text(strings.allBoardsBack) }
                 }
                 item {
                     Surface(
@@ -277,7 +284,7 @@ private fun BoardBrowserContent(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Board Options", style = MaterialTheme.typography.titleSmall)
+                                Text(strings.boardOptionsTitle, style = MaterialTheme.typography.titleSmall)
                                 board.options.forEach { opt ->
                                     val chosen = currentConfig.valueOf(opt.id)
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -335,7 +342,7 @@ private fun BoardBrowserContent(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (result is BoardConfigResult.Valid) "Apply Board Configuration" else "Complete required options")
+                        Text(strings.applyBoardConfig)
                     }
                 }
             }

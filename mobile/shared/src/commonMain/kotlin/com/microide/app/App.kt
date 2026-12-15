@@ -29,6 +29,8 @@ import com.microide.app.hub.HubScreen
 import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
 import com.microide.app.projects.ProjectsScreen
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.Strings
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.ui.BuildScreen
@@ -38,6 +40,7 @@ import com.microide.feature.editor.engine.platformEditorEngines
 import com.microide.feature.editor.integration.ProjectEditorScreen
 import com.microide.feature.editor.lab.EditorLabScreen
 import com.microide.feature.files.FileExplorerScreen
+import com.microide.feature.files.FileNode
 import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
 import com.microide.feature.project.ProjectTemplates
@@ -47,8 +50,8 @@ import com.microide.feature.usb.monitor.SerialMonitorScreen
 
 /**
  * Root composable shared by Android and iOS (MI-012).
- * Renders the Obsidian Studio shell with persistent Dark/Light theme switching,
- * live backend Auth/Build/Sync wiring, and a floating bottom dock.
+ * Renders the Obsidian Studio shell with persistent Dark/Light theme, live UZ/RU/EN localization,
+ * User Profile, live backend Auth/Build/Sync wiring, and a floating bottom dock.
  */
 @Composable
 fun App(
@@ -84,14 +87,6 @@ fun App(
     }
 }
 
-private val DOCK_DESTINATIONS = listOf(
-    DockDestination("home", "Home", ObsidianIcons.Home),
-    DockDestination("code", "Code", ObsidianIcons.Code),
-    DockDestination("build", "Build", ObsidianIcons.Bolt),
-    DockDestination("serial", "Serial", ObsidianIcons.Terminal),
-    DockDestination("hub", "Hub", ObsidianIcons.Chip),
-)
-
 @Composable
 private fun ObsidianShell(
     navigator: Navigator,
@@ -103,8 +98,21 @@ private fun ObsidianShell(
 ) {
     val stack by navigator.stack.collectAsState()
     val sessionActive by graph.sessionActive.collectAsState()
+    val language by graph.language.collectAsState()
+    val userProfile by graph.userProfile.collectAsState()
+    val strings = remember(language) { Strings.of(language) }
     val current = stack.last()
     val activeDockId = dockIdFor(current)
+
+    val dockDestinations = remember(strings) {
+        listOf(
+            DockDestination("home", strings.dockHome, ObsidianIcons.Home),
+            DockDestination("code", strings.dockCode, ObsidianIcons.Code),
+            DockDestination("build", strings.dockBuild, ObsidianIcons.Bolt),
+            DockDestination("serial", strings.dockSerial, ObsidianIcons.Terminal),
+            DockDestination("hub", strings.dockHub, ObsidianIcons.User),
+        )
+    }
 
     fun openCodeRoute() {
         val defaultSketch = FilePath.of("src/main.ino")
@@ -116,11 +124,23 @@ private fun ObsidianShell(
         navigator.navigate(target)
     }
 
+    fun cycleLanguage() {
+        val all = AppLanguage.entries
+        val next = all[(all.indexOf(language) + 1) % all.size]
+        graph.saveLanguage(next)
+    }
+
+    fun countWorkspaceFiles(): Int {
+        val tree = (graph.fileStore.tree() as? FileResult.Ok)?.value.orEmpty()
+        fun walk(nodes: List<FileNode>): Int = nodes.sumOf { if (it.isDirectory) walk(it.children) else 1 }
+        return walk(tree)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             ObsidianFloatingDock(
-                destinations = DOCK_DESTINATIONS,
+                destinations = dockDestinations,
                 activeId = activeDockId,
                 onSelect = { id ->
                     when (id) {
@@ -128,7 +148,7 @@ private fun ObsidianShell(
                         "code" -> openCodeRoute()
                         "build" -> navigator.navigate(Route.Build)
                         "serial" -> navigator.navigate(Route.SerialMonitor)
-                        "hub" -> navigator.navigate(Route.Hub(0))
+                        "hub" -> navigator.navigate(Route.Hub(2))
                     }
                 },
             )
@@ -143,8 +163,13 @@ private fun ObsidianShell(
                     HomeScreen(
                         activeBoardFqbn = draft.boardFqbn ?: "esp32:esp32:esp32s3",
                         recentProjects = recents,
+                        userProfile = userProfile,
+                        language = language,
+                        strings = strings,
                         isDarkTheme = dark,
                         onToggleTheme = onToggleTheme,
+                        onCycleLanguage = ::cycleLanguage,
+                        onOpenProfile = { navigator.navigate(Route.Hub(2)) },
                         onFeatureClick = { id ->
                             when (id) {
                                 "code_direct" -> openCodeRoute()
@@ -177,10 +202,11 @@ private fun ObsidianShell(
                     fileStore = graph.fileStore,
                     onOpenProject = { openCodeRoute() },
                     onBack = { navigator.back() },
+                    strings = strings,
                     onSyncProjects = {
                         val token = graph.tokenStore.read()?.accessToken
                         if (token == null) {
-                            SyncState.Offline("Sign in under Hub → Account first")
+                            SyncState.Offline(strings.cloudSignInHeading)
                         } else {
                             graph.projectSyncEngine(token).sync()
                         }
@@ -197,6 +223,7 @@ private fun ObsidianShell(
                         path = current.path,
                         darkTheme = dark,
                         boardLabel = (draft.boardFqbn ?: "esp32:esp32:esp32s3").substringAfterLast(':').uppercase(),
+                        strings = strings,
                         onOpenFiles = { navigator.navigate(Route.Files) },
                         onOpenFile = { nextPath -> navigator.replace(Route.ProjectEditor(nextPath)) },
                         onRunBuild = { navigator.navigate(Route.Build) },
@@ -206,6 +233,7 @@ private fun ObsidianShell(
                 }
                 Route.UsbLab -> UsbLabScreen(
                     onBack = { navigator.back() },
+                    strings = strings,
                     onConnectSerial = { dev ->
                         graph.connectUsbDevice(dev.name, dev.displayLabel())
                         navigator.navigate(Route.SerialMonitor)
@@ -218,7 +246,8 @@ private fun ObsidianShell(
                     SerialMonitorScreen(
                         monitor = activeMonitor,
                         onBack = { navigator.back() },
-                        transportLabel = selectedUsb?.label ?: "Demo Loopback",
+                        transportLabel = selectedUsb?.label ?: strings.demoLoopback,
+                        strings = strings,
                         onOpenDevices = { navigator.navigate(Route.UsbLab) },
                         bottomPadding = dockInset,
                     )
@@ -234,6 +263,7 @@ private fun ObsidianShell(
                         onBack = { navigator.back() },
                         lockedDependencies = locked,
                         selectedDeviceLabel = selectedUsb?.label,
+                        strings = strings,
                         onFlashFirmware = { artifact, onStage ->
                             graph.flashFirmwareToSelectedDevice(artifact, onStage)
                         },
@@ -243,11 +273,13 @@ private fun ObsidianShell(
                 Route.Files -> FileExplorerScreen(
                     store = graph.fileStore,
                     onBack = { navigator.back() },
+                    strings = strings,
                     onOpenInEditor = { path -> navigator.navigate(Route.ProjectEditor(path)) },
                     bottomPadding = dockInset,
                 )
                 is Route.Hub -> {
                     val draft by graph.activeProjectDraft.collectAsState()
+                    val boardShort = (draft.boardFqbn ?: "esp32:esp32:esp32s3").substringAfterLast(':').uppercase()
                     HubScreen(
                         boardRepository = graph.boardRepository,
                         initialBoardConfig = draft.boardConfig,
@@ -255,6 +287,14 @@ private fun ObsidianShell(
                         libraryRepository = graph.libraryRepository,
                         libraryManager = graph.libraryManager,
                         tokenStore = graph.tokenStore,
+                        userProfile = userProfile,
+                        onSaveProfile = { graph.saveUserProfile(it) },
+                        projectCount = graph.projectRepository.listRecent().size,
+                        fileCount = countWorkspaceFiles(),
+                        activeBoardShort = boardShort,
+                        language = language,
+                        onSelectLanguage = { graph.saveLanguage(it) },
+                        strings = strings,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
                         onSignIn = { id -> graph.signIn(id) },
@@ -270,6 +310,7 @@ private fun ObsidianShell(
                         repository = graph.boardRepository,
                         initialConfig = draft.boardConfig,
                         onBack = { navigator.back() },
+                        strings = strings,
                         onBoardSelected = { config ->
                             graph.applyBoardConfig(config)
                             navigator.back()
@@ -281,18 +322,31 @@ private fun ObsidianShell(
                     repository = graph.libraryRepository,
                     manager = graph.libraryManager,
                     onBack = { navigator.back() },
+                    strings = strings,
                     bottomPadding = dockInset,
                 )
-                Route.Account -> AccountScreen(
-                    tokenStore = graph.tokenStore,
-                    onBack = { navigator.back() },
-                    themeMode = themeMode,
-                    onSelectThemeMode = onSelectThemeMode,
-                    onSignIn = { id -> graph.signIn(id) },
-                    onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
-                    onSignOut = { graph.signOut() },
-                    bottomPadding = dockInset,
-                )
+                Route.Account -> {
+                    val draft by graph.activeProjectDraft.collectAsState()
+                    val boardShort = (draft.boardFqbn ?: "esp32:esp32:esp32s3").substringAfterLast(':').uppercase()
+                    AccountScreen(
+                        tokenStore = graph.tokenStore,
+                        onBack = { navigator.back() },
+                        userProfile = userProfile,
+                        onSaveProfile = { graph.saveUserProfile(it) },
+                        projectCount = graph.projectRepository.listRecent().size,
+                        fileCount = countWorkspaceFiles(),
+                        activeBoardShort = boardShort,
+                        language = language,
+                        onSelectLanguage = { graph.saveLanguage(it) },
+                        strings = strings,
+                        themeMode = themeMode,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onSignIn = { id -> graph.signIn(id) },
+                        onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
+                        onSignOut = { graph.signOut() },
+                        bottomPadding = dockInset,
+                    )
+                }
             }
         }
     }

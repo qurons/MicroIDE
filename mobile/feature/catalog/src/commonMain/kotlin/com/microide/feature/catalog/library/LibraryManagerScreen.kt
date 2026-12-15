@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
 import com.microide.feature.catalog.CatalogSource
 import kotlinx.coroutines.delay
@@ -53,6 +56,7 @@ fun LibraryManagerScreen(
     repository: LibraryRepository,
     manager: ProjectLibraryManager,
     onBack: () -> Unit,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     showTopBar: Boolean = true,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -64,21 +68,22 @@ fun LibraryManagerScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = {
                         Column {
-                            Text("Libraries", style = MaterialTheme.typography.titleLarge)
+                            Text(strings.librariesTitle, style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Curated registry & deterministic lockfile",
+                                strings.tileLibrariesSub,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
                 )
             },
         ) { padding ->
             LibraryManagerContent(
                 repository = repository,
                 manager = manager,
+                strings = strings,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 bottomPadding = bottomPadding,
             )
@@ -87,6 +92,7 @@ fun LibraryManagerScreen(
         LibraryManagerContent(
             repository = repository,
             manager = manager,
+            strings = strings,
             modifier = Modifier.fillMaxSize(),
             bottomPadding = bottomPadding,
         )
@@ -97,6 +103,7 @@ fun LibraryManagerScreen(
 private fun LibraryManagerContent(
     repository: LibraryRepository,
     manager: ProjectLibraryManager,
+    strings: AppStrings,
     modifier: Modifier = Modifier,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -127,7 +134,7 @@ private fun LibraryManagerContent(
             onValueChange = { query = it },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
-            placeholder = { Text("Search libraries (ArduinoJson, BME280)…") },
+            placeholder = { Text(strings.searchLibrariesHint) },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -138,7 +145,7 @@ private fun LibraryManagerContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Offline mode — showing cached libraries",
+                    strings.offlineLibrariesBanner,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -159,15 +166,15 @@ private fun LibraryManagerContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Library registry offline", style = MaterialTheme.typography.titleSmall)
+                        Text(strings.backendOfflineTitle, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Start MicroIDE backend or reconnect to browse ($code)",
+                            code,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
-                        Text("Retry")
+                        Text(strings.retry)
                     }
                 }
             }
@@ -261,7 +268,7 @@ private fun LibraryManagerContent(
                                 shape = CircleShape,
                             ) {
                                 Text(
-                                    if (lib.untrusted) "UNTRUSTED" else "TRUSTED",
+                                    if (lib.untrusted) strings.untrustedBadge else strings.trustedBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (lib.untrusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
@@ -284,7 +291,7 @@ private fun LibraryManagerContent(
                                 OutlinedButton(
                                     onClick = { scope.launch { manager.remove(lib.id) } },
                                     shape = RoundedCornerShape(10.dp),
-                                ) { Text("Remove") }
+                                ) { Text(strings.removeBtn) }
                             } else {
                                 Button(
                                     onClick = { scope.launch { manager.install(lib.id, "^${lib.latestVersion}") } },
@@ -293,7 +300,7 @@ private fun LibraryManagerContent(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
                                     ),
-                                ) { Text("Install") }
+                                ) { Text(strings.installBtn) }
                             }
                         }
                     }

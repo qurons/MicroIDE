@@ -44,6 +44,9 @@ import com.microide.app.designsystem.MicroIdeTextField
 import com.microide.app.designsystem.MicroIdeTheme
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.files.FileNode
@@ -73,6 +76,7 @@ fun ProjectsScreen(
     clock: EpochClock = EpochClock.System,
     onOpenProject: (Project) -> Unit,
     onBack: () -> Unit,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onSyncProjects: (suspend () -> SyncState)? = null,
     activeConflict: SyncConflict? = null,
     onResolveConflict: (String, ConflictResolution) -> Unit = { _, _ -> },
@@ -96,9 +100,9 @@ fun ProjectsScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("Projects", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.projectsTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${projects.size} local workspace sketch(es)",
+                            "${projects.size} ${strings.localSketchesSuffix}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -106,7 +110,7 @@ fun ProjectsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(ObsidianIcons.Back, contentDescription = "Back")
+                        Icon(ObsidianIcons.Back, contentDescription = strings.back)
                     }
                 },
                 actions = {
@@ -134,7 +138,7 @@ fun ProjectsScreen(
                             modifier = Modifier.padding(end = 12.dp),
                         ) {
                             Text(
-                                text = if (syncing) "Syncing…" else "Sync Cloud",
+                                text = if (syncing) strings.syncing else strings.syncCloud,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -176,18 +180,18 @@ fun ProjectsScreen(
 
             item {
                 MicroIdeCard {
-                    Text("New Microcontroller Sketch", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.newSketchHeading, style = MaterialTheme.typography.titleMedium)
                     MicroIdeTextField(
                         value = newName,
                         onValueChange = {
                             newName = it
                             validationError = null
                         },
-                        label = "Sketch name (e.g. SmartSensor_S3)",
+                        label = strings.sketchNameHint,
                         errorMessage = validationError,
                     )
                     Text(
-                        "STARTER TEMPLATE",
+                        strings.starterTemplateLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -224,7 +228,7 @@ fun ProjectsScreen(
                         }
                     }
                     MicroIdePrimaryButton(
-                        label = "Create Sketch",
+                        label = strings.createSketchBtn,
                         onClick = {
                             when (val valid = ProjectNameValidator.validate(newName)) {
                                 is AppResult.Failure -> validationError = "Enter a valid project name (1–80 chars, no slashes)"
@@ -255,7 +259,7 @@ fun ProjectsScreen(
 
             item {
                 Text(
-                    "RECENT WORKSPACES",
+                    strings.recentWorkspacesLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -265,8 +269,8 @@ fun ProjectsScreen(
             if (projects.isEmpty()) {
                 item {
                     EmptyState(
-                        title = "No sketches yet",
-                        message = "Pick a template above and create your first microcontroller project.",
+                        title = strings.noSketchesTitle,
+                        message = strings.noSketchesMsg,
                     )
                 }
             } else {
@@ -306,7 +310,7 @@ fun ProjectsScreen(
                             modifier = Modifier.padding(top = 4.dp),
                         ) {
                             MicroIdeSecondaryButton(
-                                label = "Open IDE",
+                                label = strings.openIdeBtn,
                                 onClick = {
                                     repository.open(project.id, clock.nowMillis())
                                     projects = repository.listRecent()
@@ -317,15 +321,15 @@ fun ProjectsScreen(
                                 onClick = {
                                     val filesMap = collectFileBytes(fileStore)
                                     when (val zip = ProjectArchiveCodec.exportZip(project.manifest, filesMap)) {
-                                        is AppResult.Success -> statusMessage = "Exported ${project.name}.zip (${zip.value.size} bytes, ${filesMap.size + 1} files, CRC-32 verified)"
-                                        is AppResult.Failure -> statusMessage = "ZIP export failed: ${zip.error.code}"
+                                        is AppResult.Success -> statusMessage = "${project.name}.zip (${zip.value.size} B, ${filesMap.size + 1} files)"
+                                        is AppResult.Failure -> statusMessage = "ZIP: ${zip.error.code}"
                                     }
                                 },
                             ) {
-                                Text("Export ZIP")
+                                Text(strings.exportZipBtn)
                             }
                             TextButton(onClick = { pendingDelete = project }) {
-                                Text("Delete", color = MaterialTheme.colorScheme.error)
+                                Text(strings.delete, color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -336,9 +340,10 @@ fun ProjectsScreen(
 
     pendingDelete?.let { target ->
         MicroIdeConfirmDialog(
-            title = "Delete ${target.name}?",
-            message = "This removes the project from your local workspace.",
-            confirmLabel = "Delete",
+            title = "${strings.deleteProjectTitle} ${target.name}?",
+            message = strings.deleteProjectMsg,
+            confirmLabel = strings.delete,
+            dismissLabel = strings.cancel,
             onConfirm = {
                 repository.delete(target.id)
                 projects = repository.listRecent()

@@ -32,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.microide.core.common.i18n.AppLanguage
+import com.microide.core.common.i18n.AppStrings
+import com.microide.core.common.i18n.Strings
 import com.microide.feature.usb.UsbDiscoveryState
 import com.microide.feature.usb.catalog.BoardIdentifier
 import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
@@ -49,6 +52,7 @@ import com.microide.feature.usb.rememberUsbDeviceSource
 @Composable
 fun UsbLabScreen(
     onBack: () -> Unit,
+    strings: AppStrings = Strings.of(AppLanguage.UZ),
     onConnectSerial: ((UsbDeviceDescriptor) -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -70,7 +74,7 @@ fun UsbLabScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text("USB Devices", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.usbDevicesTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
                             "OTG Host · CDC-ACM / CH340 / CP210x / FTDI",
                             style = MaterialTheme.typography.labelSmall,
@@ -79,7 +83,7 @@ fun UsbLabScreen(
                         )
                     }
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
             )
         },
     ) { padding ->
@@ -91,10 +95,10 @@ fun UsbLabScreen(
                 .padding(bottom = bottomPadding.calculateBottomPadding() + 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StatusBanner(state)
+            StatusBanner(state, strings)
             when (state) {
-                is UsbDiscoveryState.WaitingPermission -> DeviceList(state.devices, source::requestPermission, onConnectSerial)
-                is UsbDiscoveryState.Ready -> DeviceList(state.devices, source::requestPermission, onConnectSerial)
+                is UsbDiscoveryState.WaitingPermission -> DeviceList(state.devices, source::requestPermission, strings, onConnectSerial)
+                is UsbDiscoveryState.Ready -> DeviceList(state.devices, source::requestPermission, strings, onConnectSerial)
                 else -> Unit
             }
             EventLog(events)
@@ -103,12 +107,12 @@ fun UsbLabScreen(
 }
 
 @Composable
-private fun StatusBanner(state: UsbDiscoveryState) {
+private fun StatusBanner(state: UsbDiscoveryState, strings: AppStrings) {
     val (title, subtitle) = when (state) {
-        UsbDiscoveryState.Unsupported -> "USB Host Unavailable" to "This device or emulator does not expose an Android USB OTG bus."
-        UsbDiscoveryState.Empty -> "Waiting for USB Board" to "Connect an Arduino Uno or ESP32-S3 with a data-capable USB-C OTG cable."
-        is UsbDiscoveryState.WaitingPermission -> "Permission Required" to "Grant Android USB access to ${state.devices.count { !it.hasPermission }} attached board(s)."
-        is UsbDiscoveryState.Ready -> "${state.devices.size} Board(s) Ready" to "USB serial interface is authorized and ready for Serial Monitor or flashing."
+        UsbDiscoveryState.Unsupported -> strings.usbUnsupportedTitle to strings.usbUnsupportedSub
+        UsbDiscoveryState.Empty -> strings.usbWaitingTitle to strings.usbWaitingSub
+        is UsbDiscoveryState.WaitingPermission -> strings.usbPermissionTitle to "${state.devices.count { !it.hasPermission }} USB"
+        is UsbDiscoveryState.Ready -> "${state.devices.size} ${strings.usbReadySuffix}" to strings.openInSerialMonitor
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -127,10 +131,11 @@ private fun StatusBanner(state: UsbDiscoveryState) {
 private fun DeviceList(
     devices: List<UsbDeviceDescriptor>,
     onGrant: (UsbDeviceDescriptor) -> Unit,
+    strings: AppStrings,
     onConnectSerial: ((UsbDeviceDescriptor) -> Unit)?,
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(devices, key = { it.name }) { device -> DeviceCard(device, onGrant, onConnectSerial) }
+        items(devices, key = { it.name }) { device -> DeviceCard(device, onGrant, strings, onConnectSerial) }
     }
 }
 
@@ -138,6 +143,7 @@ private fun DeviceList(
 private fun DeviceCard(
     device: UsbDeviceDescriptor,
     onGrant: (UsbDeviceDescriptor) -> Unit,
+    strings: AppStrings,
     onConnectSerial: ((UsbDeviceDescriptor) -> Unit)?,
 ) {
     val chipset = UsbSerialChipsetCatalog.identify(device)
@@ -164,7 +170,7 @@ private fun DeviceCard(
                 if (device.hasPermission) {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
                         Text(
-                            "AUTHORIZED",
+                            strings.authorizedBadge,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary,
@@ -184,11 +190,11 @@ private fun DeviceCard(
             }
             if (!device.hasPermission) {
                 Button(onClick = { onGrant(device) }, shape = RoundedCornerShape(10.dp)) {
-                    Text("Grant USB Access")
+                    Text(strings.grantUsbAccess)
                 }
             } else if (onConnectSerial != null) {
                 Button(onClick = { onConnectSerial(device) }, shape = RoundedCornerShape(10.dp)) {
-                    Text("Open in Serial Monitor")
+                    Text(strings.openInSerialMonitor)
                 }
             }
         }
