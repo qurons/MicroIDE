@@ -361,6 +361,18 @@ class AppGraph(
         preferences.putString(PREF_THEME_MODE, mode.name)
     }
 
+    /** First-launch animated onboarding completion flag persisted across restarts. */
+    fun isOnboardingCompleted(): Boolean =
+        preferences.getString(PREF_ONBOARDING_COMPLETED) == "true"
+
+    fun markOnboardingCompleted() {
+        preferences.putString(PREF_ONBOARDING_COMPLETED, "true")
+    }
+
+    fun resetOnboarding() {
+        preferences.putString(PREF_ONBOARDING_COMPLETED, "false")
+    }
+
     /** Persistent UI language (`UZ` / `RU` / `EN`), defaulting to Uzbek (`UZ`). */
     private val _language = MutableStateFlow(AppLanguage.fromCode(preferences.getString(PREF_LANGUAGE)))
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
@@ -436,6 +448,7 @@ class AppGraph(
 
     private companion object {
         const val PREF_THEME_MODE = "ui.theme_mode"
+        const val PREF_ONBOARDING_COMPLETED = "ui.onboarding_completed"
         const val PREF_LANGUAGE = "ui.language"
         const val PREF_BOARD_FQBN = "workspace.board_fqbn"
         const val PREF_PROJECTS_REGISTRY = "workspace.projects_json"

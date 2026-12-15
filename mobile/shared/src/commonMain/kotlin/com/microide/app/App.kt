@@ -1,5 +1,7 @@
 package com.microide.app
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +36,7 @@ import com.microide.app.home.HomeScreen
 import com.microide.app.hub.HubScreen
 import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
+import com.microide.app.onboarding.OnboardingScreen
 import com.microide.app.projects.ProjectsScreen
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.Strings
@@ -66,13 +69,14 @@ fun App(
 ) {
     val navigator = remember { Navigator() }
     val systemDark = isSystemInDarkTheme()
+    var showOnboarding by remember(graph) { mutableStateOf(!graph.isOnboardingCompleted()) }
     var themeMode by remember(graph) { mutableStateOf(graph.readThemeMode()) }
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    LaunchedEffect(dark) { onDarkThemeChanged(dark) }
+    LaunchedEffect(dark, showOnboarding) { onDarkThemeChanged(if (showOnboarding) true else dark) }
 
     fun updateTheme(next: ThemeMode) {
         themeMode = next
@@ -81,14 +85,29 @@ fun App(
 
     MicroIdeTheme(darkTheme = dark) {
         CompositionLocalProvider(LocalAppGraph provides graph) {
-            ObsidianShell(
-                navigator = navigator,
-                graph = graph,
-                dark = dark,
-                themeMode = themeMode,
-                onSelectThemeMode = ::updateTheme,
-                onToggleTheme = { updateTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
-            )
+            Crossfade(
+                targetState = showOnboarding,
+                animationSpec = tween(durationMillis = 360),
+                label = "onboardingToShell",
+            ) { onboarding ->
+                if (onboarding) {
+                    OnboardingScreen(
+                        onFinished = {
+                            graph.markOnboardingCompleted()
+                            showOnboarding = false
+                        },
+                    )
+                } else {
+                    ObsidianShell(
+                        navigator = navigator,
+                        graph = graph,
+                        dark = dark,
+                        themeMode = themeMode,
+                        onSelectThemeMode = ::updateTheme,
+                        onToggleTheme = { updateTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
+                    )
+                }
+            }
         }
     }
 }
