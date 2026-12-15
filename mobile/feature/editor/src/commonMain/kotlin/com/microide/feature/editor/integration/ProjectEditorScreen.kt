@@ -115,19 +115,11 @@ fun ProjectEditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Surface(
+                    EditorIconAction(
+                        icon = if (onOpenFiles != null) EditorActionIcons.Folder else EditorActionIcons.Back,
+                        contentDescription = if (onOpenFiles != null) strings.filesBtn else strings.back,
                         onClick = { (onOpenFiles ?: onBack).invoke() },
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Text(
-                            text = if (onOpenFiles != null) strings.filesBtn else strings.back,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
-                    }
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = path.name(),
@@ -150,7 +142,20 @@ fun ProjectEditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
+                    EditorIconAction(
+                        icon = EditorActionIcons.Save,
+                        contentDescription = strings.save,
+                        tint = if (dirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        containerColor = if (dirty) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        borderColor = if (dirty) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
                         onClick = {
                             when (val result = binding.save()) {
                                 is FileResult.Ok -> message = strings.savedMsg
@@ -158,34 +163,21 @@ fun ProjectEditorScreen(
                             }
                             dirty = binding.hasUnsavedChanges()
                         },
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Text(
-                            text = strings.save,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
+                    )
                     if (onRunBuild != null) {
-                        Button(
+                        EditorIconAction(
+                            icon = EditorActionIcons.Play,
+                            contentDescription = strings.runBtn,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            borderColor = MaterialTheme.colorScheme.primary,
+                            iconSize = 15.dp,
                             onClick = {
                                 binding.save()
                                 dirty = binding.hasUnsavedChanges()
                                 onRunBuild()
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Text(strings.runBtn, style = MaterialTheme.typography.labelMedium)
-                        }
+                        )
                     }
                 }
             }

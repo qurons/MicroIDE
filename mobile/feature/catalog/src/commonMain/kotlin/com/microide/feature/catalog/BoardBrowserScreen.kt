@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -74,7 +76,11 @@ fun BoardBrowserScreen(
                             )
                         }
                     },
-                    navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(CatalogActionIcons.Back, contentDescription = strings.back)
+                        }
+                    },
                 )
             },
         ) { padding ->
@@ -175,9 +181,14 @@ private fun BoardBrowserContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
-                        Text(strings.retry)
-                    }
+                    CatalogIconAction(
+                        icon = CatalogActionIcons.Refresh,
+                        contentDescription = strings.retry,
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        onClick = { refreshKey++ },
+                    )
                 }
             }
         }

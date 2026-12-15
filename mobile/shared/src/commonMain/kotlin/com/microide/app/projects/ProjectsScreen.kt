@@ -42,6 +42,7 @@ import com.microide.app.designsystem.MicroIdePrimaryButton
 import com.microide.app.designsystem.MicroIdeSecondaryButton
 import com.microide.app.designsystem.MicroIdeTextField
 import com.microide.app.designsystem.MicroIdeTheme
+import com.microide.app.designsystem.ObsidianIconAction
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.core.common.i18n.AppLanguage
@@ -115,7 +116,10 @@ fun ProjectsScreen(
                 },
                 actions = {
                     if (onSyncProjects != null) {
-                        Surface(
+                        ObsidianIconAction(
+                            icon = ObsidianIcons.Sync,
+                            contentDescription = if (syncing) strings.syncing else strings.syncCloud,
+                            enabled = !syncing,
                             onClick = {
                                 if (!syncing) {
                                     syncing = true
@@ -133,18 +137,11 @@ fun ProjectsScreen(
                                     }
                                 }
                             },
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                             modifier = Modifier.padding(end = 12.dp),
-                        ) {
-                            Text(
-                                text = if (syncing) strings.syncing else strings.syncCloud,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
+                        )
                     }
                 },
             )
@@ -307,17 +304,27 @@ fun ProjectsScreen(
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                            modifier = Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         ) {
-                            MicroIdeSecondaryButton(
-                                label = strings.openIdeBtn,
+                            ObsidianIconAction(
+                                icon = ObsidianIcons.Code,
+                                contentDescription = strings.openIdeBtn,
+                                tint = MaterialTheme.colorScheme.primary,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                                 onClick = {
                                     repository.open(project.id, clock.nowMillis())
                                     projects = repository.listRecent()
                                     onOpenProject(project)
                                 },
                             )
-                            TextButton(
+                            ObsidianIconAction(
+                                icon = ObsidianIcons.Archive,
+                                contentDescription = strings.exportZipBtn,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 onClick = {
                                     val filesMap = collectFileBytes(fileStore)
                                     when (val zip = ProjectArchiveCodec.exportZip(project.manifest, filesMap)) {
@@ -325,12 +332,15 @@ fun ProjectsScreen(
                                         is AppResult.Failure -> statusMessage = "ZIP: ${zip.error.code}"
                                     }
                                 },
-                            ) {
-                                Text(strings.exportZipBtn)
-                            }
-                            TextButton(onClick = { pendingDelete = project }) {
-                                Text(strings.delete, color = MaterialTheme.colorScheme.error)
-                            }
+                            )
+                            ObsidianIconAction(
+                                icon = ObsidianIcons.Delete,
+                                contentDescription = strings.delete,
+                                tint = MaterialTheme.colorScheme.error,
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                                onClick = { pendingDelete = project },
+                            )
                         }
                     }
                 }

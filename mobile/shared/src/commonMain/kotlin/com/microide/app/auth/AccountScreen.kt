@@ -44,6 +44,7 @@ import com.microide.app.designsystem.MicroIdePrimaryButton
 import com.microide.app.designsystem.MicroIdeSecondaryButton
 import com.microide.app.designsystem.MicroIdeTextField
 import com.microide.app.designsystem.MicroIdeTheme
+import com.microide.app.designsystem.ObsidianIconAction
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.app.designsystem.ThemeMode
@@ -253,20 +254,22 @@ internal fun AccountContent(
                         }
                     }
                 }
-                Surface(
+                ObsidianIconAction(
+                    icon = if (editingProfile) ObsidianIcons.Close else ObsidianIcons.Edit,
+                    contentDescription = if (editingProfile) strings.cancel else strings.editProfile,
                     onClick = { editingProfile = !editingProfile },
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        text = if (editingProfile) strings.cancel else strings.editProfile,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    )
-                }
+                    tint = if (editingProfile) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    containerColor = if (editingProfile) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    borderColor = if (editingProfile) {
+                        MaterialTheme.colorScheme.outlineVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    },
+                )
             }
 
             // Workspace Quick Stats Row

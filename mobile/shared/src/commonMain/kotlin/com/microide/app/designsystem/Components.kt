@@ -381,3 +381,41 @@ fun MicroIdeBrandMark(
         drawPath(rightChev, color = cyan, style = chevStroke)
     }
 }
+
+/**
+ * Compact rounded tonal icon button for row/header actions (Edit, Rename, Delete, Export, Sync).
+ * Preserves full screen-reader semantics via [contentDescription].
+ */
+@Composable
+fun ObsidianIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    size: Dp = 36.dp,
+    iconSize: Dp = 17.dp,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = containerColor,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .size(size)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) tint else tint.copy(alpha = 0.45f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}

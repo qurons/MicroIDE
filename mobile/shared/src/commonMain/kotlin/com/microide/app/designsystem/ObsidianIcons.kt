@@ -219,4 +219,97 @@ object ObsidianIcons {
             }
         }
     }
+
+    val Edit: ImageVector by lazy {
+        icon("Edit") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(17f, 3f)
+                arcToRelative(2.83f, 2.83f, 0f, true, true, 4f, 4f)
+                lineTo(7.5f, 20.5f)
+                lineTo(2f, 22f)
+                lineTo(3.5f, 16.5f)
+                close()
+            }
+        }
+    }
+
+    val Rename: ImageVector by lazy {
+        icon("Rename") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(12f, 20f)
+                horizontalLineTo(21f)
+                moveTo(16.5f, 3.5f)
+                arcToRelative(2.12f, 2.12f, 0f, false, true, 3f, 3f)
+                lineTo(7f, 19f)
+                lineTo(3f, 20f)
+                lineTo(4f, 16f)
+                close()
+            }
+        }
+    }
+
+    val Delete: ImageVector by lazy {
+        icon("Delete") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(3f, 6f)
+                horizontalLineTo(21f)
+                moveTo(8f, 6f)
+                verticalLineTo(4f)
+                arcToRelative(1f, 1f, 0f, false, true, 1f, -1f)
+                horizontalLineTo(15f)
+                arcToRelative(1f, 1f, 0f, false, true, 1f, 1f)
+                verticalLineTo(6f)
+                moveTo(19f, 6f)
+                lineTo(18f, 20f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+                horizontalLineTo(8f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                lineTo(5f, 6f)
+                moveTo(10f, 11f); verticalLineTo(17f)
+                moveTo(14f, 11f); verticalLineTo(17f)
+            }
+        }
+    }
+
+    val Close: ImageVector by lazy {
+        icon("Close") {
+            path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(18f, 6f); lineTo(6f, 18f)
+                moveTo(6f, 6f); lineTo(18f, 18f)
+            }
+        }
+    }
+
+    val Archive: ImageVector by lazy {
+        icon("Archive") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(21f, 15f)
+                verticalLineTo(19f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+                horizontalLineTo(5f)
+                arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+                verticalLineTo(15f)
+                moveTo(7f, 10f)
+                lineTo(12f, 15f)
+                lineTo(17f, 10f)
+                moveTo(12f, 15f)
+                verticalLineTo(3f)
+            }
+        }
+    }
+
+    val Sync: ImageVector by lazy {
+        icon("Sync") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(21f, 12f)
+                arcToRelative(9f, 9f, 0f, false, false, -15.5f, -6.3f)
+                lineTo(3f, 8f)
+                moveTo(3f, 3f); verticalLineTo(8f); horizontalLineTo(8f)
+                moveTo(3f, 12f)
+                arcToRelative(9f, 9f, 0f, false, false, 15.5f, 6.3f)
+                lineTo(21f, 16f)
+                moveTo(21f, 21f); verticalLineTo(16f); horizontalLineTo(16f)
+            }
+        }
+    }
 }

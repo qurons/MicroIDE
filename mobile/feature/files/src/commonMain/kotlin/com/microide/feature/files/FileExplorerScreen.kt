@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -82,37 +84,33 @@ fun FileExplorerScreen(
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text(strings.back) }
+                    IconButton(onClick = onBack) {
+                        Icon(FileActionIcons.Back, contentDescription = strings.back)
+                    }
                 },
                 actions = {
-                    Surface(
+                    FileIconAction(
+                        icon = FileActionIcons.FilePlus,
+                        contentDescription = strings.addFile,
                         onClick = { dialog = Dialog.NewFile },
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(10.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        size = 36.dp,
+                        iconSize = 18.dp,
                         modifier = Modifier.padding(end = 6.dp),
-                    ) {
-                        Text(
-                            strings.addFile,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                    Surface(
+                    )
+                    FileIconAction(
+                        icon = FileActionIcons.FolderPlus,
+                        contentDescription = strings.addDir,
                         onClick = { dialog = Dialog.NewFolder },
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        size = 36.dp,
+                        iconSize = 18.dp,
                         modifier = Modifier.padding(end = 10.dp),
-                    ) {
-                        Text(
-                            strings.addDir,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
+                    )
                 },
             )
         },
@@ -213,34 +211,33 @@ fun FileExplorerScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (!node.isDirectory && onOpenInEditor != null) {
-                                    Text(
-                                        text = strings.edit,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clickable { onOpenInEditor(node.path) }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    FileIconAction(
+                                        icon = FileActionIcons.Edit,
+                                        contentDescription = strings.edit,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                        onClick = { onOpenInEditor(node.path) },
                                     )
                                 }
-                                Text(
-                                    text = strings.rename,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clickable { dialog = Dialog.Rename(node.path) }
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                FileIconAction(
+                                    icon = FileActionIcons.Rename,
+                                    contentDescription = strings.rename,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    onClick = { dialog = Dialog.Rename(node.path) },
                                 )
-                                Text(
-                                    text = strings.delete,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier
-                                        .clickable {
-                                            error = store.delete(node.path).toErrorOrNull()
-                                            version++
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                FileIconAction(
+                                    icon = FileActionIcons.Delete,
+                                    contentDescription = strings.delete,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                                    onClick = {
+                                        error = store.delete(node.path).toErrorOrNull()
+                                        version++
+                                    },
                                 )
                             }
                         }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
+import com.microide.feature.usb.UsbActionIcons
 import com.microide.feature.usb.UsbDiscoveryState
 import com.microide.feature.usb.catalog.BoardIdentifier
 import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
@@ -83,7 +86,11 @@ fun UsbLabScreen(
                         )
                     }
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(UsbActionIcons.Back, contentDescription = strings.back)
+                    }
+                },
             )
         },
     ) { padding ->

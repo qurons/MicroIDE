@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
+import com.microide.feature.catalog.CatalogActionIcons
+import com.microide.feature.catalog.CatalogIconAction
 import com.microide.core.common.result.AppResult
 import com.microide.feature.catalog.CatalogSource
 import kotlinx.coroutines.delay
@@ -76,7 +80,11 @@ fun LibraryManagerScreen(
                             )
                         }
                     },
-                    navigationIcon = { TextButton(onClick = onBack) { Text(strings.back) } },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(CatalogActionIcons.Back, contentDescription = strings.back)
+                        }
+                    },
                 )
             },
         ) { padding ->
@@ -173,9 +181,14 @@ private fun LibraryManagerContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { refreshKey++ }, shape = RoundedCornerShape(10.dp)) {
-                        Text(strings.retry)
-                    }
+                    CatalogIconAction(
+                        icon = CatalogActionIcons.Refresh,
+                        contentDescription = strings.retry,
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        onClick = { refreshKey++ },
+                    )
                 }
             }
         }
@@ -288,19 +301,23 @@ private fun LibraryManagerContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (installed) {
-                                OutlinedButton(
+                                CatalogIconAction(
+                                    icon = CatalogActionIcons.Delete,
+                                    contentDescription = strings.removeBtn,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                                     onClick = { scope.launch { manager.remove(lib.id) } },
-                                    shape = RoundedCornerShape(10.dp),
-                                ) { Text(strings.removeBtn) }
+                                )
                             } else {
-                                Button(
+                                CatalogIconAction(
+                                    icon = CatalogActionIcons.Download,
+                                    contentDescription = strings.installBtn,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    borderColor = MaterialTheme.colorScheme.primary,
                                     onClick = { scope.launch { manager.install(lib.id, "^${lib.latestVersion}") } },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                ) { Text(strings.installBtn) }
+                                )
                             }
                         }
                     }

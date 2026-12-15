@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
+import com.microide.feature.usb.UsbActionIcons
+import com.microide.feature.usb.UsbIconChip
 import com.microide.feature.usb.serial.LineEnding
 import com.microide.feature.usb.serial.SerialSettings
 import kotlinx.coroutines.launch
@@ -94,7 +96,18 @@ fun SerialMonitorScreen(
                 },
                 actions = {
                     if (onOpenDevices != null) {
-                        TextButton(onClick = onOpenDevices) { Text("USB") }
+                        UsbIconChip(
+                            icon = UsbActionIcons.Usb,
+                            contentDescription = strings.usbDevicesTitle,
+                            onClick = onOpenDevices,
+                            tint = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            circular = false,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
                     }
                     Surface(
                         color = if (ui.isConnected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -231,13 +244,33 @@ private fun ControlRow(
             }
         }
         ActionChip(label = displayMode.name, onClick = onToggleMode)
-        ActionChip(
-            label = if (paused) strings.resume else strings.pause,
-            highlighted = paused,
+        UsbIconChip(
+            icon = if (paused) UsbActionIcons.Play else UsbActionIcons.Pause,
+            contentDescription = if (paused) strings.resume else strings.pause,
+            tint = if (paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+            containerColor = if (paused) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
             onClick = onTogglePause,
         )
-        ActionChip(label = strings.clear, onClick = onClear)
-        ActionChip(label = strings.export, onClick = onExport)
+        UsbIconChip(
+            icon = UsbActionIcons.Delete,
+            contentDescription = strings.clear,
+            tint = MaterialTheme.colorScheme.error,
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+            onClick = onClear,
+        )
+        UsbIconChip(
+            icon = UsbActionIcons.Export,
+            contentDescription = strings.export,
+            tint = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+            onClick = onExport,
+        )
     }
 }
 
