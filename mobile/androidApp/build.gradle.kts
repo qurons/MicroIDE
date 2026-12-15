@@ -25,6 +25,34 @@ android {
         buildConfig = true
     }
 
+    val releaseKeystorePath = providers.environmentVariable("MICROIDE_KEYSTORE_PATH")
+        .orElse(providers.gradleProperty("microide.keystorePath"))
+        .orNull
+    val releaseKeystorePassword = providers.environmentVariable("MICROIDE_KEYSTORE_PASSWORD")
+        .orElse(providers.gradleProperty("microide.keystorePassword"))
+        .orNull
+    val releaseKeyAlias = providers.environmentVariable("MICROIDE_KEY_ALIAS")
+        .orElse(providers.gradleProperty("microide.keyAlias"))
+        .orNull
+    val releaseKeyPassword = providers.environmentVariable("MICROIDE_KEY_PASSWORD")
+        .orElse(providers.gradleProperty("microide.keyPassword"))
+        .orNull
+
+    signingConfigs {
+        if (!releaseKeystorePath.isNullOrBlank() &&
+            !releaseKeystorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
@@ -33,6 +61,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         // MI-030: release-like (R8, non-debuggable) build that carries the editor benchmark harness.
         create("benchmark") {
