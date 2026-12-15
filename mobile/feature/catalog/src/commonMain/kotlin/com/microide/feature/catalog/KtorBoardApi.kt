@@ -1,15 +1,11 @@
 package com.microide.feature.catalog
 
+import com.microide.core.common.network.createMicroIdeHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -22,8 +18,10 @@ class KtorBoardApi(
     private val baseUrl: String,
 ) : BoardApi {
 
+    private val cleanBase = baseUrl.trimEnd('/')
+
     override suspend fun list(query: String, page: Int, size: Int): BoardPage = guard {
-        val dto = client.get("$baseUrl/boards") {
+        val dto = client.get("$cleanBase/boards") {
             parameter("q", query)
             parameter("page", page)
             parameter("size", size)
@@ -32,11 +30,11 @@ class KtorBoardApi(
     }
 
     override suspend fun detail(fqbn: String): Board = guard {
-        client.get("$baseUrl/boards/$fqbn").body<BoardDto>().toDomain()
+        client.get("$cleanBase/boards/$fqbn").body<BoardDto>().toDomain()
     }
 
     override suspend fun packages(fqbn: String): List<PackageVersion> = guard {
-        client.get("$baseUrl/boards/$fqbn/packages").body<List<PackageDto>>().map(PackageDto::toDomain)
+        client.get("$cleanBase/boards/$fqbn/packages").body<List<PackageDto>>().map(PackageDto::toDomain)
     }
 
     private suspend fun <T> guard(block: suspend () -> T): T =
@@ -51,22 +49,8 @@ class KtorBoardApi(
         }
 
     companion object {
-        /** Production client: CIO engine, JSON negotiation, `expectSuccess` so HTTP errors surface as [ResponseException]. */
-        fun create(baseUrl: String): KtorBoardApi = KtorBoardApi(httpClient(), baseUrl)
-    }
-}
-
-private fun httpClient(): HttpClient = HttpClient(CIO) {
-    expectSuccess = true
-    install(ContentNegotiation) {
-        json(
-            Json {
-                ignoreUnknownKeys = true
-            },
-        )
-    }
-    install(HttpTimeout) {
-        requestTimeoutMillis = 10_000
-        connectTimeoutMillis = 5_000
+        /** Production client: platform-native TLS 1.3 engine (OkHttp on Android, Darwin on iOS). */
+        fun create(baseUrl: String): KtorBoardApi =
+            KtorBoardApi(createMicroIdeHttpClient(connectTimeoutMs = 10_000L, requestTimeoutMs = 20_000L), baseUrl.trimEnd('/'))
     }
 }

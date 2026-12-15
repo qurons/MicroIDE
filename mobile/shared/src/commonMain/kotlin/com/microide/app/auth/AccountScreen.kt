@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -582,13 +587,20 @@ internal fun AccountContent(
                     )
                 }
 
-                MicroIdeTextField(
+                OutlinedTextField(
                     value = userId,
                     onValueChange = {
                         userId = it
                         error = null
                     },
-                    label = if (isSignUpMode) strings.emailLabel else strings.devIdHint,
+                    label = { Text(if (isSignUpMode) strings.emailLabel else strings.devIdHint) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 OutlinedTextField(
@@ -600,6 +612,10 @@ internal fun AccountContent(
                     label = { Text(strings.passwordLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
@@ -649,8 +665,9 @@ internal fun AccountContent(
                                         error = when {
                                             net?.kind == NetworkKind.UNAUTHORIZED -> strings.invalidCredentialsError
                                             net?.httpStatus == 409 -> strings.accountConflictError
+                                            net != null && !net.detail.isNullOrBlank() && net.kind != NetworkKind.OFFLINE -> net.detail
                                             net?.kind == NetworkKind.OFFLINE -> strings.serverOfflineError
-                                            else -> result.error.code
+                                            else -> net?.detail ?: result.error.code
                                         }
                                     }
                                 }
@@ -716,6 +733,7 @@ internal fun AccountContent(
                 }
             }
         }
+        Spacer(Modifier.height(24.dp))
     }
 
     if (confirmDeleteAccount) {

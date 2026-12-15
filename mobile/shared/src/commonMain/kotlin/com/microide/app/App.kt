@@ -3,7 +3,10 @@ package com.microide.app
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -16,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.microide.app.auth.AccountScreen
@@ -139,26 +143,35 @@ private fun ObsidianShell(
         return walk(tree)
     }
 
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            ObsidianFloatingDock(
-                destinations = dockDestinations,
-                activeId = activeDockId,
-                onSelect = { id ->
-                    when (id) {
-                        "home" -> navigator.popToRoot()
-                        "code" -> openCodeRoute()
-                        "build" -> navigator.navigate(Route.Build)
-                        "serial" -> navigator.navigate(Route.SerialMonitor)
-                        "hub" -> navigator.navigate(Route.Hub(2))
-                    }
-                },
-            )
+            if (!imeVisible) {
+                ObsidianFloatingDock(
+                    destinations = dockDestinations,
+                    activeId = activeDockId,
+                    onSelect = { id ->
+                        when (id) {
+                            "home" -> navigator.popToRoot()
+                            "code" -> openCodeRoute()
+                            "build" -> navigator.navigate(Route.Build)
+                            "serial" -> navigator.navigate(Route.SerialMonitor)
+                            "hub" -> navigator.navigate(Route.Hub(2))
+                        }
+                    },
+                )
+            }
         },
     ) { shellPadding ->
-        val dockInset = PaddingValues(bottom = shellPadding.calculateBottomPadding() + 8.dp)
-        Box(Modifier.fillMaxSize()) {
+        val dockInset = if (imeVisible) {
+            PaddingValues(bottom = 12.dp)
+        } else {
+            PaddingValues(bottom = shellPadding.calculateBottomPadding() + 8.dp)
+        }
+        Box(Modifier.fillMaxSize().imePadding()) {
             when (current) {
                 Route.Home -> {
                     val draft by graph.activeProjectDraft.collectAsState()

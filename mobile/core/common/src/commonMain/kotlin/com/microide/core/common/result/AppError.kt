@@ -27,7 +27,12 @@ sealed interface AppError {
         override val code: String get() = "storage.${kind.name.lowercase()}"
     }
 
-    data class Network(val kind: NetworkKind, val httpStatus: Int? = null, val cause: Throwable? = null) : AppError {
+    data class Network(
+        val kind: NetworkKind,
+        val httpStatus: Int? = null,
+        val cause: Throwable? = null,
+        val detail: String? = null,
+    ) : AppError {
         override val code: String get() = "network.${kind.name.lowercase()}"
     }
 

@@ -47,6 +47,7 @@ import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
+import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.build.workflow.BuildWorkflowState
@@ -224,7 +225,8 @@ fun BuildScreen(
                     ),
                     onClick = {
                         scope.launch {
-                            workflow.start(board, "project/sketch.ino", "mobile-$board", lockedDependencies)
+                            val key = "mobile-$board-${EpochClock.System.nowMillis()}"
+                            workflow.start(board, "project/sketch.ino", key, lockedDependencies)
                         }
                     },
                     modifier = Modifier.weight(1f).height(48.dp),

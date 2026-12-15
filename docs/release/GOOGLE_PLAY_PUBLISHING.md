@@ -8,7 +8,7 @@ Ushbu hujjatda **MicroIDE** Android ilovasini Google Play Console'ga joylashtiri
 
 | Maydon | Qiymat |
 |---|---|
-| **Application ID (Package Name)** | `com.microide.android` *(Diqqat: Play Console'ga bir marta yuklangach o'zgartirib bo'lmaydi! Agar `uz.mosin.microide` qilmoqchi bo'lsangiz, birinchi AAB yuklashdan OLDIN o'zgartiring.)* |
+| **Application ID (Package Name)** | `uz.mosin.microide` *(Play Store'ga yuklangach o'zgartirilmaydi; `mobile/androidApp/build.gradle.kts` da sozlangan.)* |
 | **Target SDK / Min SDK** | `targetSdk = 36` (Android 16) · `minSdk = 26` (Android 8.0+) |
 | **Release formati** | Signed Android App Bundle (`.aab`) |
 | **App turi / Narxi** | App (Ilova) · **Free (Bepul)** · **Reklama yo'q (No Ads)** |
@@ -289,7 +289,7 @@ Play Console'da quyidagicha belgilang:
 | Rasm | O'lcham | Holati |
 |---|---|---|
 | **App Icon** | `512 × 512 px` (32-bit PNG, alpha yo'q) | Tayyor: `mobile/androidApp/src/main/ic_launcher-playstore.png` |
-| **Feature Graphic (Banner)** | `1024 × 500 px` (PNG/JPEG) | Tayyorlash kerak (Obsidian Studio dark fonda MicroIDE logosi + "Arduino & ESP32 Mobile IDE") |
+| **Feature Graphic (Banner)** | `1024 × 500 px` (PNG, RGB) | Tayyor: `docs/release/feature-graphic-1024x500.png` |
 | **Phone Screenshots** | Kamida 2 ta (tavsiya: 4–6 ta), `1080 × 2400 px` (9:16) | Emulyator yoki real telefondan oling: 1) Home/Workspace, 2) C++ Editor, 3) Cloud Build Logs, 4) Board/Library Catalog, 5) Serial Monitor, 6) Profile Dark/Light |
 | **Tablet Screenshots (ixtiyoriy)** | 7" va 10" planshet | Responsive grid ko'rinishi |
 

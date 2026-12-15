@@ -7,3 +7,21 @@
 # Sora 0.24.7 references kotlin.Cloneable$DefaultImpls (absent from kotlin-stdlib 2.4.x) from
 # ShareableData$DefaultImpls.clone; unreachable at runtime on Android.
 -dontwarn kotlin.Cloneable$DefaultImpls
+
+# Ktor + kotlinx.serialization safety in R8 release builds (APK / Play Store AAB)
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class * {
+    @kotlinx.serialization.SerialName <fields>;
+}
+-keep,includedescriptorclasses class com.microide.**$$serializer { *; }
+-keepclassmembers class com.microide.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.microide.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-dontwarn org.slf4j.**
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

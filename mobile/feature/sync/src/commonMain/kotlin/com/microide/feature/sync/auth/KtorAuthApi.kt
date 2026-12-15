@@ -1,5 +1,6 @@
 package com.microide.feature.sync.auth
 
+import com.microide.core.common.network.createMicroIdeHttpClient
 import com.microide.core.common.profile.UserProfile
 import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
@@ -7,19 +8,17 @@ import com.microide.core.common.result.NetworkKind
 import com.microide.core.common.security.AuthTokens
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.ResponseException
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
@@ -126,21 +125,26 @@ class KtorAuthApi(
                 HttpStatusCode.Forbidden -> NetworkKind.FORBIDDEN
                 else -> if (status.value >= 500) NetworkKind.SERVER else NetworkKind.CLIENT
             }
-            AppResult.Failure(AppError.Network(kind, status.value, e))
+            val serverDetail = runCatching {
+                LENIENT_JSON.decodeFromString<AuthProblemDto>(e.response.bodyAsText()).detail
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+            AppResult.Failure(AppError.Network(kind, status.value, e, serverDetail))
         } catch (e: Exception) {
-            AppResult.Failure(AppError.Network(NetworkKind.OFFLINE, cause = e))
+            AppResult.Failure(AppError.Network(NetworkKind.OFFLINE, cause = e, detail = e.message))
         }
 
     companion object {
+        private val LENIENT_JSON = Json { ignoreUnknownKeys = true }
+
         fun create(baseUrl: String): KtorAuthApi = KtorAuthApi(
-            client = HttpClient(CIO) {
-                expectSuccess = true
-                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-            },
+            client = createMicroIdeHttpClient(),
             baseUrl = baseUrl.trimEnd('/'),
         )
     }
 }
+
+@Serializable
+private data class AuthProblemDto(val detail: String? = null)
 
 @Serializable
 private data class LoginBody(val userId: String, val roles: List<String>)

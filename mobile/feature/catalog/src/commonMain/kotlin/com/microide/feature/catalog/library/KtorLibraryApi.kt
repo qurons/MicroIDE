@@ -1,11 +1,10 @@
 package com.microide.feature.catalog.library
 
+import com.microide.core.common.network.createMicroIdeHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.ResponseException
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -14,7 +13,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
@@ -68,11 +66,8 @@ class KtorLibraryApi(
 
         fun create(baseUrl: String): KtorLibraryApi =
             KtorLibraryApi(
-                HttpClient(CIO) {
-                    expectSuccess = true
-                    install(ContentNegotiation) { json(LENIENT_JSON) }
-                },
-                baseUrl,
+                createMicroIdeHttpClient(connectTimeoutMs = 10_000L, requestTimeoutMs = 20_000L),
+                baseUrl.trimEnd('/'),
             )
     }
 }

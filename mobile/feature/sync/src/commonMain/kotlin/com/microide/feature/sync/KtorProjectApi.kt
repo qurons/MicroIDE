@@ -1,9 +1,8 @@
 package com.microide.feature.sync
 
+import com.microide.core.common.network.createMicroIdeHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -14,9 +13,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -80,14 +77,11 @@ class KtorProjectApi(
         }
 
     companion object {
-        /** Production client: CIO engine + JSON negotiation, `expectSuccess` so HTTP errors surface. */
+        /** Production client: platform-native TLS 1.3 engine (OkHttp on Android, Darwin on iOS). */
         fun create(baseUrl: String, token: String): KtorProjectApi =
             KtorProjectApi(
-                HttpClient(CIO) {
-                    expectSuccess = true
-                    install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-                },
-                baseUrl,
+                createMicroIdeHttpClient(),
+                baseUrl.trimEnd('/'),
                 token,
             )
     }
