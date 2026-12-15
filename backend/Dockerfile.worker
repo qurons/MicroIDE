@@ -1,0 +1,43 @@
+# Production MicroIDE Backend + Real Firmware Compiler Image (Java 21 + arduino-cli + AVR & ESP32 toolchains).
+# Uses glibc-based Ubuntu Jammy runtime because avr-gcc and xtensa-esp32s3-elf-gcc require glibc (not musl).
+FROM eclipse-temurin:21.0.6_7-jdk-jammy AS build
+WORKDIR /src
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradle ./gradle
+COPY src ./src
+RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
+
+FROM eclipse-temurin:21.0.6_7-jre-jammy AS runtime
+ARG ARDUINO_CLI_VERSION=1.1.1
+ARG INSTALL_ESP32_CORE=true
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl python3 python3-serial xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL "https://downloads.arduino.cc/arduino-cli/arduino-cli_${ARDUINO_CLI_VERSION}_Linux_64bit.tar.gz" \
+        | tar -xz -C /usr/local/bin arduino-cli \
+    && chmod +x /usr/local/bin/arduino-cli
+
+RUN groupadd -g 10001 -r microide && useradd -u 10001 -r -g microide -m -d /home/microide microide
+WORKDIR /app
+COPY --from=build /src/build/libs/*.jar /app/app.jar
+RUN chown -R microide:microide /app /home/microide
+
+USER 10001:10001
+ENV HOME=/home/microide \
+    ARDUINO_DIRECTORIES_DATA=/home/microide/.arduino15 \
+    ARDUINO_DIRECTORIES_DOWNLOADS=/home/microide/.arduino15/staging \
+    ARDUINO_DIRECTORIES_USER=/home/microide/Arduino
+
+# Pre-install pinned AVR core (Arduino Uno/Nano/Mega) and optional ESP32 core so cloud builds run offline & fast.
+RUN arduino-cli config init \
+    && arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json \
+    && arduino-cli core update-index \
+    && arduino-cli core install arduino:avr \
+    && if [ "$INSTALL_ESP32_CORE" = "true" ]; then arduino-cli core install esp32:esp32; fi \
+    && rm -rf /home/microide/.arduino15/staging
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/actuator/health/readiness || exit 1
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70.0", "-jar", "/app/app.jar"]

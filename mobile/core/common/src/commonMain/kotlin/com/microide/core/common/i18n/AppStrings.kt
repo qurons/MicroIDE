@@ -169,6 +169,15 @@ data class AppStrings(
     val demoFallbackBtn: String,
     val signOutBtn: String,
     val keystoreNotice: String,
+    val authTabSignIn: String,
+    val authTabSignUp: String,
+    val passwordLabel: String,
+    val passwordMinError: String,
+    val createAccountBtn: String,
+    val creatingAccountBtn: String,
+    val invalidCredentialsError: String,
+    val accountConflictError: String,
+    val serverOfflineError: String,
 )
 
 object Strings {
@@ -335,6 +344,15 @@ object Strings {
         demoFallbackBtn = "Lokal demo sessiya bilan davom etish",
         signOutBtn = "Chiqish va tokenlarni tozalash",
         keystoreNotice = "Tokenlar faqat apparat xavfsiz xotirasida (Android Keystore / Apple Keychain) shifrlangan holda saqlanadi.",
+        authTabSignIn = "Kirish",
+        authTabSignUp = "Ro'yxatdan o'tish",
+        passwordLabel = "Parol (kamida 8 belgi)",
+        passwordMinError = "Parol kamida 8 ta belgidan iborat bo'lishi kerak",
+        createAccountBtn = "Hisob yaratish",
+        creatingAccountBtn = "Yaratilmoqda…",
+        invalidCredentialsError = "Email/username yoki parol noto'g'ri",
+        accountConflictError = "Bu email yoki username allaqachon ro'yxatdan o'tgan",
+        serverOfflineError = "Serverga ulanib bo'lmadi (offline)",
     )
 
     val RUSSIAN = AppStrings(
@@ -494,6 +512,15 @@ object Strings {
         demoFallbackBtn = "Продолжить с демо-сессией",
         signOutBtn = "Выйти и очистить токены",
         keystoreNotice = "Токены хранятся исключительно в аппаратном хранилище (Android Keystore / Apple Keychain).",
+        authTabSignIn = "Вход",
+        authTabSignUp = "Регистрация",
+        passwordLabel = "Пароль (мин. 8 символов)",
+        passwordMinError = "Пароль должен содержать минимум 8 символов",
+        createAccountBtn = "Создать аккаунт",
+        creatingAccountBtn = "Создание…",
+        invalidCredentialsError = "Неверный email/логин или пароль",
+        accountConflictError = "Этот email или username уже занят",
+        serverOfflineError = "Нет связи с сервером (офлайн)",
     )
 
     val ENGLISH = AppStrings(
@@ -653,5 +680,14 @@ object Strings {
         demoFallbackBtn = "Continue with local demo session",
         signOutBtn = "Sign out & wipe stored tokens",
         keystoreNotice = "Authentication tokens are stored exclusively in hardware-backed SecureTokenStore (Android Keystore / Apple Keychain).",
+        authTabSignIn = "Sign In",
+        authTabSignUp = "Sign Up",
+        passwordLabel = "Password (min 8 chars)",
+        passwordMinError = "Password must be at least 8 characters",
+        createAccountBtn = "Create Account",
+        creatingAccountBtn = "Creating account…",
+        invalidCredentialsError = "Invalid email/username or password",
+        accountConflictError = "Email or username is already registered",
+        serverOfflineError = "Cannot reach server (offline)",
     )
 }

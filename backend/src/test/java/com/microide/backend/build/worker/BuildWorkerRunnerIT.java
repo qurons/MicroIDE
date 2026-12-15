@@ -60,11 +60,11 @@ class BuildWorkerRunnerIT {
 
     @Test
     void fullStackHttpToWorkerToArtifactDownloadRoundTrip() throws Exception {
-        // 1. Authenticate
-        MvcResult authRes = mvc.perform(post("/api/v1/auth/token")
+        // 1. Register real user account in PostgreSQL (V7__users.sql) & authenticate
+        MvcResult authRes = mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"builder\",\"roles\":[\"USER\"]}"))
-                .andExpect(status().isOk())
+                        .content("{\"email\":\"builder@microide.uz\",\"password\":\"BuildPass#2026\",\"displayName\":\"Builder\",\"username\":\"builder_dev\"}"))
+                .andExpect(status().isCreated())
                 .andReturn();
         String token = json.readTree(authRes.getResponse().getContentAsString()).get("accessToken").asString();
 

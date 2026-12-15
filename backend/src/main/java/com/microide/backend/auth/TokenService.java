@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import tools.jackson.databind.ObjectMapper;
@@ -27,11 +26,11 @@ public class TokenService {
     private final long accessTtlSeconds;
     private final long refreshTtlSeconds;
     private final OidcJwksVerifier oidcVerifier;
+    private final RefreshTokenStore refreshStore;
     private final ObjectMapper json = new ObjectMapper();
-    private final Set<String> revokedJtis = ConcurrentHashMap.newKeySet();
 
     public TokenService(String secret, long accessTtlSeconds, long refreshTtlSeconds) {
-        this(secret, accessTtlSeconds, refreshTtlSeconds, null);
+        this(secret, accessTtlSeconds, refreshTtlSeconds, null, new InMemoryRefreshTokenStore());
     }
 
     public TokenService(
@@ -39,10 +38,20 @@ public class TokenService {
             long accessTtlSeconds,
             long refreshTtlSeconds,
             OidcJwksVerifier oidcVerifier) {
+        this(secret, accessTtlSeconds, refreshTtlSeconds, oidcVerifier, new InMemoryRefreshTokenStore());
+    }
+
+    public TokenService(
+            String secret,
+            long accessTtlSeconds,
+            long refreshTtlSeconds,
+            OidcJwksVerifier oidcVerifier,
+            RefreshTokenStore refreshStore) {
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.accessTtlSeconds = accessTtlSeconds;
         this.refreshTtlSeconds = refreshTtlSeconds;
         this.oidcVerifier = oidcVerifier;
+        this.refreshStore = refreshStore;
     }
 
     public TokenPair issue(String userId, Set<Role> roles) {
@@ -89,10 +98,11 @@ public class TokenService {
             throw new UnauthorizedException("not a refresh token");
         }
         String jti = (String) c.get("jti");
-        if (jti == null || revokedJtis.contains(jti)) {
+        if (jti == null || refreshStore.isRevoked(jti)) {
             throw new UnauthorizedException("refresh token revoked or replayed");
         }
-        revokedJtis.add(jti); // rotation: the presented refresh token is now single-use
+        long expSec = ((Number) c.get("exp")).longValue();
+        refreshStore.revoke(jti, Instant.ofEpochSecond(expSec)); // rotation: the presented refresh token is now single-use
         AuthPrincipal principal = principalFrom(c);
         return issue(principal.userId(), principal.roles());
     }
@@ -101,7 +111,8 @@ public class TokenService {
         Map<String, Object> c = verifyClaims(refreshToken);
         String jti = (String) c.get("jti");
         if (jti != null) {
-            revokedJtis.add(jti);
+            long expSec = ((Number) c.get("exp")).longValue();
+            refreshStore.revoke(jti, Instant.ofEpochSecond(expSec));
         }
     }
 

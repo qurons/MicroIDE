@@ -163,7 +163,7 @@ class AppGraph(
     private val _sessionActive = MutableStateFlow(tokenStore.read() != null)
     val sessionActive: StateFlow<Boolean> = _sessionActive.asStateFlow()
 
-    /** Signs in via the live backend `/api/v1/auth/token` endpoint and persists tokens in [tokenStore]. */
+    /** Signs in via the dev `/api/v1/auth/token` endpoint and persists tokens in [tokenStore]. */
     suspend fun signIn(userId: String): AppResult<AuthTokens> {
         val api = authApi ?: return AppResult.Failure(AppError.Network(NetworkKind.OFFLINE))
         return when (val result = api.login(userId)) {
@@ -174,6 +174,49 @@ class AppGraph(
             }
             is AppResult.Failure -> result
         }
+    }
+
+    /** Registers a new account via `/api/v1/auth/register`, stores tokens in [tokenStore], and syncs profile. */
+    suspend fun signUp(
+        email: String,
+        password: String,
+        displayName: String,
+        username: String,
+    ): AppResult<AuthTokens> {
+        val api = authApi ?: return AppResult.Failure(AppError.Network(NetworkKind.OFFLINE))
+        return when (val result = api.register(email, password, displayName, username)) {
+            is AppResult.Success -> {
+                tokenStore.save(result.value.tokens)
+                result.value.profile?.let { saveUserProfile(it) }
+                _sessionActive.value = true
+                AppResult.Success(result.value.tokens)
+            }
+            is AppResult.Failure -> result
+        }
+    }
+
+    /** Signs in via `/api/v1/auth/login` with email/username + password, stores tokens, and syncs profile. */
+    suspend fun signInWithPassword(
+        emailOrUsername: String,
+        password: String,
+    ): AppResult<AuthTokens> {
+        val api = authApi ?: return AppResult.Failure(AppError.Network(NetworkKind.OFFLINE))
+        return when (val result = api.loginWithPassword(emailOrUsername, password)) {
+            is AppResult.Success -> {
+                tokenStore.save(result.value.tokens)
+                result.value.profile?.let { saveUserProfile(it) }
+                _sessionActive.value = true
+                AppResult.Success(result.value.tokens)
+            }
+            is AppResult.Failure -> result
+        }
+    }
+
+    /** Pushes local profile changes to `/api/v1/auth/profile` when a live cloud session is active. */
+    suspend fun syncProfileToCloud(profile: UserProfile) {
+        val token = tokenStore.read()?.accessToken ?: return
+        if (token.startsWith(DEMO_TOKEN_PREFIX)) return
+        runCatching { authApi?.updateProfile(token, profile) }
     }
 
     /** Explicit offline demo fallback when developing without a running backend server. */

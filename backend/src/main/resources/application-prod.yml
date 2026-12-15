@@ -1,7 +1,32 @@
-# Values come from the deployment environment (secrets manager), never from Git.
+# Production profile — all secrets come from the deployment environment (never from Git).
 server:
   port: ${PORT:8080}
   forward-headers-strategy: framework
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+microide:
+  projects:
+    enabled: ${MICROIDE_PROJECTS_ENABLED:true}
+  worker:
+    enabled: ${MICROIDE_WORKER_ENABLED:true}
+    compiler: ${MICROIDE_WORKER_COMPILER:arduino-cli}
+  auth:
+    allow-dev-token-endpoint: false
+    jwt-secret: ${MICROIDE_JWT_SECRET}
+    access-ttl-seconds: ${MICROIDE_ACCESS_TTL:900}
+    refresh-ttl-seconds: ${MICROIDE_REFRESH_TTL:1209600}
+    oidc-jwks-url: ${MICROIDE_OIDC_JWKS_URL:}
+    oidc-issuer: ${MICROIDE_OIDC_ISSUER:}
+    oidc-audience: ${MICROIDE_OIDC_AUDIENCE:}
+
 logging:
   level:
     root: INFO

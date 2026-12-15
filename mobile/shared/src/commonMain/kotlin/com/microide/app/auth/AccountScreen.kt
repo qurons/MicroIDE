@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.microide.app.designsystem.MicroIdeCard
 import com.microide.app.designsystem.MicroIdePrimaryButton
@@ -52,7 +55,9 @@ import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
 import com.microide.core.common.profile.UserProfile
+import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
+import com.microide.core.common.result.NetworkKind
 import com.microide.core.common.security.AuthTokens
 import com.microide.core.common.security.SecureTokenStore
 import kotlinx.coroutines.launch
@@ -85,8 +90,13 @@ fun AccountScreen(
     strings: AppStrings = Strings.of(language),
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
-    onSignIn: suspend (String) -> AppResult<AuthTokens> = { id ->
+    onSignIn: suspend (String, String) -> AppResult<AuthTokens> = { id, _ ->
         val tokens = AuthTokens("demo-local-$id", "demo-refresh-$id")
+        tokenStore.save(tokens)
+        AppResult.Success(tokens)
+    },
+    onSignUp: suspend (email: String, password: String, displayName: String, username: String) -> AppResult<AuthTokens> = { email, _, _, _ ->
+        val tokens = AuthTokens("demo-local-$email", "demo-refresh-$email")
         tokenStore.save(tokens)
         AppResult.Success(tokens)
     },
@@ -134,6 +144,7 @@ fun AccountScreen(
                 themeMode = themeMode,
                 onSelectThemeMode = onSelectThemeMode,
                 onSignIn = onSignIn,
+                onSignUp = onSignUp,
                 onSignInOfflineDemo = onSignInOfflineDemo,
                 onSignOut = onSignOut,
                 modifier = Modifier
@@ -156,6 +167,7 @@ fun AccountScreen(
             themeMode = themeMode,
             onSelectThemeMode = onSelectThemeMode,
             onSignIn = onSignIn,
+            onSignUp = onSignUp,
             onSignInOfflineDemo = onSignInOfflineDemo,
             onSignOut = onSignOut,
             modifier = Modifier.fillMaxSize().padding(bottomPadding),
@@ -176,7 +188,8 @@ internal fun AccountContent(
     strings: AppStrings,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSignIn: suspend (String) -> AppResult<AuthTokens>,
+    onSignIn: suspend (String, String) -> AppResult<AuthTokens>,
+    onSignUp: suspend (email: String, password: String, displayName: String, username: String) -> AppResult<AuthTokens>,
     onSignInOfflineDemo: (String) -> Unit,
     onSignOut: suspend () -> Unit,
     modifier: Modifier = Modifier,
@@ -184,7 +197,12 @@ internal fun AccountContent(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(tokenStore.read() != null) }
     var isDemoSession by remember { mutableStateOf(tokenStore.read()?.accessToken?.startsWith("demo-local-") == true) }
+    var isSignUpMode by remember { mutableStateOf(false) }
     var userId by remember(userProfile.email) { mutableStateOf(userProfile.email) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var regName by remember(userProfile.displayName) { mutableStateOf(userProfile.displayName) }
+    var regHandle by remember(userProfile.username) { mutableStateOf(userProfile.username) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -505,33 +523,126 @@ internal fun AccountContent(
         if (!signedIn) {
             MicroIdeCard {
                 Text(strings.cloudSignInHeading, style = MaterialTheme.typography.titleSmall)
+
+                // Sign In / Sign Up segmented toggle
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(false to strings.authTabSignIn, true to strings.authTabSignUp).forEach { (signUp, label) ->
+                            val selected = isSignUpMode == signUp
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .clickable {
+                                        isSignUpMode = signUp
+                                        error = null
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isSignUpMode) {
+                    MicroIdeTextField(
+                        value = regName,
+                        onValueChange = { regName = it; error = null },
+                        label = strings.displayNameLabel,
+                    )
+                    MicroIdeTextField(
+                        value = regHandle,
+                        onValueChange = { regHandle = it; error = null },
+                        label = strings.usernameLabel,
+                    )
+                }
+
                 MicroIdeTextField(
                     value = userId,
                     onValueChange = {
                         userId = it
                         error = null
                     },
-                    label = strings.devIdHint,
-                    errorMessage = error,
+                    label = if (isSignUpMode) strings.emailLabel else strings.devIdHint,
                 )
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        error = null
+                    },
+                    label = { Text(strings.passwordLabel) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) ObsidianIcons.EyeOff else ObsidianIcons.Eye,
+                                contentDescription = strings.passwordLabel,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    isError = error != null,
+                    supportingText = error?.let { msg -> { Text(msg, color = MaterialTheme.colorScheme.error) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 MicroIdePrimaryButton(
-                    label = if (busy) strings.signingInBtn else strings.signInCloudBtn,
+                    label = when {
+                        busy && isSignUpMode -> strings.creatingAccountBtn
+                        busy -> strings.signingInBtn
+                        isSignUpMode -> strings.createAccountBtn
+                        else -> strings.signInCloudBtn
+                    },
                     enabled = !busy,
                     onClick = {
-                        val trimmed = userId.trim()
-                        if (trimmed.isEmpty()) {
-                            error = strings.devIdHint
+                        val trimmedId = userId.trim()
+                        if (trimmedId.isEmpty()) {
+                            error = if (isSignUpMode) strings.emailLabel else strings.devIdHint
+                        } else if (password.length < 8) {
+                            error = strings.passwordMinError
                         } else {
                             busy = true
                             error = null
                             scope.launch {
-                                when (val result = onSignIn(trimmed)) {
+                                val result = if (isSignUpMode) {
+                                    onSignUp(trimmedId, password, regName.trim(), regHandle.trim())
+                                } else {
+                                    onSignIn(trimmedId, password)
+                                }
+                                when (result) {
                                     is AppResult.Success -> {
                                         signedIn = true
                                         isDemoSession = false
+                                        password = ""
                                     }
                                     is AppResult.Failure -> {
-                                        error = "${result.error.code}"
+                                        val net = result.error as? AppError.Network
+                                        error = when {
+                                            net?.kind == NetworkKind.UNAUTHORIZED -> strings.invalidCredentialsError
+                                            net?.httpStatus == 409 -> strings.accountConflictError
+                                            net?.kind == NetworkKind.OFFLINE -> strings.serverOfflineError
+                                            else -> result.error.code
+                                        }
                                     }
                                 }
                                 busy = false

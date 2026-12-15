@@ -205,4 +205,53 @@ class AppGraphWiringTest {
         assertEquals("KQ", graph3.userProfile.value.initials())
         assertEquals(2, graph3.userProfile.value.avatarColorIndex)
     }
+
+    @Test
+    fun signUpAndPasswordSignInStoreTokensAndSyncCloudProfile() = runTest {
+        val prefs = com.microide.core.db.InMemoryPreferences()
+        val fakeAuth = object : com.microide.feature.sync.auth.AuthApi {
+            override suspend fun login(userId: String) =
+                AppResult.Success(com.microide.core.common.security.AuthTokens("dev-$userId", "ref-$userId"))
+            override suspend fun refresh(refreshToken: String) =
+                AppResult.Success(com.microide.core.common.security.AuthTokens("jwt-ref", "ref-2"))
+            override suspend fun revoke(refreshToken: String) = AppResult.Success(Unit)
+            override suspend fun register(
+                email: String,
+                password: String,
+                displayName: String,
+                username: String,
+            ) = AppResult.Success(
+                com.microide.feature.sync.auth.AuthSessionResult(
+                    tokens = com.microide.core.common.security.AuthTokens("jwt-reg", "ref-reg"),
+                    profile = com.microide.core.common.profile.UserProfile(
+                        displayName = displayName,
+                        username = username,
+                        email = email,
+                        avatarColorIndex = 3,
+                    ),
+                ),
+            )
+            override suspend fun loginWithPassword(emailOrUsername: String, password: String) =
+                AppResult.Success(
+                    com.microide.feature.sync.auth.AuthSessionResult(
+                        tokens = com.microide.core.common.security.AuthTokens("jwt-pw", "ref-pw"),
+                        profile = com.microide.core.common.profile.UserProfile(
+                            displayName = "Returned Cloud User",
+                            username = "cloud_dev",
+                            email = emailOrUsername,
+                        ),
+                    ),
+                )
+        }
+        val graph = AppGraph(logger = NoOpLogger, preferences = prefs, authApiOverride = fakeAuth)
+        assertIs<AppResult.Success<*>>(graph.signUp("dev@microide.uz", "StrongPass!1", "Aziz Dev", "aziz_dev"))
+        assertEquals(true, graph.sessionActive.value)
+        assertEquals("jwt-reg", graph.tokenStore.read()?.accessToken)
+        assertEquals("Aziz Dev", graph.userProfile.value.displayName)
+        assertEquals(3, graph.userProfile.value.avatarColorIndex)
+
+        assertIs<AppResult.Success<*>>(graph.signInWithPassword("dev@microide.uz", "StrongPass!1"))
+        assertEquals("jwt-pw", graph.tokenStore.read()?.accessToken)
+        assertEquals("Returned Cloud User", graph.userProfile.value.displayName)
+    }
 }

@@ -63,11 +63,11 @@ class BuildPersistenceAutoWiringIT {
         assertInstanceOf(JdbcBuildRepository.class, buildRepository);
         assertInstanceOf(JdbcJobQueue.class, jobQueue);
 
-        // 1. Issue real JWT token via /api/v1/auth/token
-        MvcResult tokenRes = mvc.perform(post("/api/v1/auth/token")
+        // 1. Register real user account in PostgreSQL (V7__users.sql) and receive JWT
+        MvcResult tokenRes = mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"alice\",\"roles\":[\"USER\"]}"))
-                .andExpect(status().isOk())
+                        .content("{\"email\":\"alice@microide.uz\",\"password\":\"StrongPass#2026\",\"displayName\":\"Alice\",\"username\":\"alice_dev\"}"))
+                .andExpect(status().isCreated())
                 .andReturn();
         String accessToken = json.readTree(tokenRes.getResponse().getContentAsString()).get("accessToken").asString();
 

@@ -13,9 +13,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.microide.app.auth.AccountScreen
 import com.microide.app.designsystem.DockDestination
 import com.microide.app.designsystem.MicroIdeTheme
@@ -97,6 +99,7 @@ private fun ObsidianShell(
     onToggleTheme: () -> Unit,
 ) {
     val stack by navigator.stack.collectAsState()
+    val scope = rememberCoroutineScope()
     val sessionActive by graph.sessionActive.collectAsState()
     val language by graph.language.collectAsState()
     val userProfile by graph.userProfile.collectAsState()
@@ -288,7 +291,10 @@ private fun ObsidianShell(
                         libraryManager = graph.libraryManager,
                         tokenStore = graph.tokenStore,
                         userProfile = userProfile,
-                        onSaveProfile = { graph.saveUserProfile(it) },
+                        onSaveProfile = { updated ->
+                            graph.saveUserProfile(updated)
+                            scope.launch { graph.syncProfileToCloud(updated) }
+                        },
                         projectCount = graph.projectRepository.listRecent().size,
                         fileCount = countWorkspaceFiles(),
                         activeBoardShort = boardShort,
@@ -297,7 +303,8 @@ private fun ObsidianShell(
                         strings = strings,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
-                        onSignIn = { id -> graph.signIn(id) },
+                        onSignIn = { id, pw -> graph.signInWithPassword(id, pw) },
+                        onSignUp = { email, pw, name, handle -> graph.signUp(email, pw, name, handle) },
                         onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
                         onSignOut = { graph.signOut() },
                         initialTab = current.initialTab,
@@ -332,7 +339,10 @@ private fun ObsidianShell(
                         tokenStore = graph.tokenStore,
                         onBack = { navigator.back() },
                         userProfile = userProfile,
-                        onSaveProfile = { graph.saveUserProfile(it) },
+                        onSaveProfile = { updated ->
+                            graph.saveUserProfile(updated)
+                            scope.launch { graph.syncProfileToCloud(updated) }
+                        },
                         projectCount = graph.projectRepository.listRecent().size,
                         fileCount = countWorkspaceFiles(),
                         activeBoardShort = boardShort,
@@ -341,7 +351,8 @@ private fun ObsidianShell(
                         strings = strings,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
-                        onSignIn = { id -> graph.signIn(id) },
+                        onSignIn = { id, pw -> graph.signInWithPassword(id, pw) },
+                        onSignUp = { email, pw, name, handle -> graph.signUp(email, pw, name, handle) },
                         onSignInOfflineDemo = { id -> graph.signInOfflineDemo(id) },
                         onSignOut = { graph.signOut() },
                         bottomPadding = dockInset,

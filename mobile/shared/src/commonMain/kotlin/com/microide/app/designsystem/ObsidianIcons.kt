@@ -312,4 +312,36 @@ object ObsidianIcons {
             }
         }
     }
+
+    val Eye: ImageVector by lazy {
+        icon("Eye") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(2f, 12f)
+                curveTo(5f, 6.5f, 19f, 6.5f, 22f, 12f)
+                curveTo(19f, 17.5f, 5f, 17.5f, 2f, 12f)
+                close()
+                moveTo(12f, 9f)
+                arcToRelative(3f, 3f, 0f, true, false, 0f, 6f)
+                arcToRelative(3f, 3f, 0f, true, false, 0f, -6f)
+            }
+        }
+    }
+
+    val EyeOff: ImageVector by lazy {
+        icon("EyeOff") {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(3f, 3f); lineTo(21f, 21f)
+                moveTo(10.6f, 10.6f)
+                arcToRelative(2f, 2f, 0f, false, false, 2.8f, 2.8f)
+                moveTo(9.9f, 5.2f)
+                curveTo(10.6f, 5.1f, 11.3f, 5f, 12f, 5f)
+                curveTo(16.5f, 5f, 20.1f, 8f, 22f, 12f)
+                curveTo(21.2f, 13.7f, 20f, 15.2f, 18.5f, 16.3f)
+                moveTo(6.2f, 6.2f)
+                curveTo(4.2f, 7.6f, 2.8f, 9.6f, 2f, 12f)
+                curveTo(3.9f, 16f, 7.5f, 19f, 12f, 19f)
+                curveTo(13.5f, 19f, 14.9f, 18.7f, 16.2f, 18.1f)
+            }
+        }
+    }
 }

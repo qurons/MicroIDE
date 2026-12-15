@@ -1,0 +1,19 @@
+# MicroIDE Production Reverse Proxy (Automatic Let's Encrypt HTTPS / TLS 1.3)
+# Set API_DOMAIN in infra/.env (e.g., api.microide.uz)
+
+{$API_DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        -Server
+    }
+
+    reverse_proxy backend:8080 {
+        flush_interval -1
+        header_up X-Real-IP {remote_host}
+    }
+}

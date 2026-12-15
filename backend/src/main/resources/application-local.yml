@@ -21,6 +21,7 @@ microide:
     enabled: ${MICROIDE_WORKER_ENABLED:false}
     compiler: ${MICROIDE_WORKER_COMPILER:arduino-cli}
   auth:
+    allow-dev-token-endpoint: ${MICROIDE_AUTH_ALLOW_DEV_TOKEN_ENDPOINT:true}
     jwt-secret: ${MICROIDE_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
     access-ttl-seconds: ${MICROIDE_ACCESS_TTL:300}
     refresh-ttl-seconds: ${MICROIDE_REFRESH_TTL:1209600}
