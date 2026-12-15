@@ -1,17 +1,13 @@
 import SwiftUI
-import UIKit
-import MicroIdeShared
-
-struct ComposeView: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
-    }
-
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
-}
 
 struct ContentView: View {
+    @State private var isDarkTheme = true
+
     var body: some View {
-        ComposeView().ignoresSafeArea(.keyboard)
+        ComposeView { dark in
+            isDarkTheme = dark
+        }
+        .ignoresSafeArea()
+        .preferredColorScheme(isDarkTheme ? .dark : .light)
     }
 }
