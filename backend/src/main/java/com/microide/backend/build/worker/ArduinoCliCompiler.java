@@ -89,21 +89,32 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
 
     private static Path findArtifact(Path dir) throws IOException {
         List<Path> bins;
+        List<Path> hexes;
         try (Stream<Path> paths = Files.walk(dir)) {
-            bins = paths.filter(p -> p.toString().endsWith(".bin")).sorted(Comparator.comparing(Path::toString)).toList();
+            List<Path> all = paths.filter(Files::isRegularFile)
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList();
+            bins = all.stream().filter(p -> p.toString().endsWith(".bin")).toList();
+            hexes = all.stream().filter(p -> p.toString().endsWith(".hex")).toList();
         }
-        if (bins.isEmpty()) {
-            return null;
+        if (!bins.isEmpty()) {
+            // Prefer the application image; skip auxiliary ESP32/AVR images (bootloader/partitions/boot_app0/merged).
+            return bins.stream()
+                    .filter(p -> {
+                        String n = p.getFileName().toString();
+                        return !n.contains("bootloader") && !n.contains("partitions")
+                                && !n.contains("boot_app0") && !n.contains("merged");
+                    })
+                    .findFirst()
+                    .orElse(bins.get(0));
         }
-        // Prefer the application image; skip auxiliary ESP32/AVR images (bootloader/partitions/boot_app0/merged).
-        return bins.stream()
-                .filter(p -> {
-                    String n = p.getFileName().toString();
-                    return !n.contains("bootloader") && !n.contains("partitions")
-                            && !n.contains("boot_app0") && !n.contains("merged");
-                })
-                .findFirst()
-                .orElse(bins.get(0));
+        if (!hexes.isEmpty()) {
+            return hexes.stream()
+                    .filter(p -> !p.getFileName().toString().contains("with_bootloader"))
+                    .findFirst()
+                    .orElse(hexes.get(0));
+        }
+        return null;
     }
 
     @Override

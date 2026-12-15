@@ -20,10 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         | tar -xz -C /usr/local/bin arduino-cli \
     && chmod +x /usr/local/bin/arduino-cli
 
-RUN groupadd -g 10001 -r microide && useradd -u 10001 -r -g microide -m -d /home/microide microide
+RUN groupadd -g 10001 -r microide && useradd -u 10001 -r -g microide -m -d /home/microide microide \
+    && mkdir -p /app && chown -R microide:microide /app /home/microide
 WORKDIR /app
-COPY --from=build /src/build/libs/*.jar /app/app.jar
-RUN chown -R microide:microide /app /home/microide
 
 USER 10001:10001
 ENV HOME=/home/microide \
@@ -31,13 +30,16 @@ ENV HOME=/home/microide \
     ARDUINO_DIRECTORIES_DOWNLOADS=/home/microide/.arduino15/staging \
     ARDUINO_DIRECTORIES_USER=/home/microide/Arduino
 
-# Pre-install pinned AVR core (Arduino Uno/Nano/Mega) and optional ESP32 core so cloud builds run offline & fast.
+# Pre-install AVR (Arduino Uno/Nano/Mega) and optional ESP32 toolchains BEFORE copying app.jar so
+# future backend code changes reuse this cached toolchain layer in seconds.
 RUN arduino-cli config init \
     && arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json \
     && arduino-cli core update-index \
     && arduino-cli core install arduino:avr \
     && if [ "$INSTALL_ESP32_CORE" = "true" ]; then arduino-cli core install esp32:esp32; fi \
     && rm -rf /home/microide/.arduino15/staging
+
+COPY --from=build --chown=10001:10001 /src/build/libs/*.jar /app/app.jar
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
