@@ -91,8 +91,8 @@ fun HomeScreen(
             val chip = UsbSerialChipsetCatalog.identify(connectedUsbDevice).kind.name
             "$chip · ${connectedUsbDevice.id.format()} · ${boardSpec?.upload?.speed ?: 115200}"
         }
-        boardSpec != null -> "${boardSpec.build.mcu} · ${boardSpec.flashDisplay} · USB not connected"
-        else -> "USB not connected"
+        boardSpec != null -> "${boardSpec.build.mcu} · ${boardSpec.flashDisplay} · ${boardSpec.upload.speed}"
+        else -> "Select target board"
     }
     val usbBadgeLabel = when {
         connectedUsbDevice == null -> "NO USB"
@@ -245,10 +245,11 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
                                     text = boardTitle,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -502,6 +503,7 @@ private fun StudioTileCard(tile: ToolTile, onClick: () -> Unit) {
                     text = tile.subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

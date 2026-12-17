@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
@@ -151,11 +152,20 @@ fun BuildScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text(strings.cloudBuildTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            if (useOfflineMode) "Offline Local · ${BoardDefinitions.boards.size} boards" else "${strings.cloudBuildSubtitle} · ${BoardDefinitions.boards.size} boards",
+                            if (useOfflineMode) "Offline Build" else strings.cloudBuildTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            if (useOfflineMode) {
+                                "Offline Local · ${BoardDefinitions.boards.size} boards"
+                            } else {
+                                "arduino-cli · ${BoardDefinitions.boards.size} boards"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -226,7 +236,7 @@ fun BuildScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedTextField(
-                    value = "${boardSpec.name} (${boardSpec.build.mcu} · ${boardSpec.flashDisplay})",
+                    value = "${boardSpec.name} · ${boardSpec.flashDisplay}",
                     onValueChange = {},
                     readOnly = true,
                     singleLine = true,

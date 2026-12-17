@@ -332,6 +332,7 @@ class AppGraph(
             if (res is AppResult.Failure) return res
         }
         tokenStore.clear()
+        saveUserProfile(UserProfile())
         _sessionActive.value = false
         return AppResult.Success(Unit)
     }

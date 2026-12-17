@@ -11,7 +11,7 @@ import com.microide.core.common.result.AppResult
  */
 enum class Parity(val code: Int) { NONE(0), ODD(1), EVEN(2) }
 
-enum class StopBits(val code: Int) { ONE(0), TWO(1) }
+enum class StopBits(val code: Int, val displayLabel: String) { ONE(0, "1"), TWO(1, "2") }
 
 data class SerialSettings(
     val baudRate: Int,

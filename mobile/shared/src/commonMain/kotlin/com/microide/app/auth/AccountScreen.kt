@@ -215,10 +215,16 @@ internal fun AccountContent(
     var userId by remember(userProfile.email) { mutableStateOf(userProfile.email) }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var regName by remember(userProfile.displayName) { mutableStateOf(userProfile.displayName) }
-    var regHandle by remember(userProfile.username) { mutableStateOf(userProfile.username) }
+    var regName by remember(userProfile.displayName) {
+        mutableStateOf(if (userProfile.displayName == "Embedded Developer") "" else userProfile.displayName)
+    }
+    var regHandle by remember(userProfile.username) {
+        mutableStateOf(if (userProfile.username == "microide_dev") "" else userProfile.username)
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var errorIsPassword by remember { mutableStateOf(false) }
+    var errorIsIdentity by remember { mutableStateOf(false) }
 
     // Inline profile editing state
     var editingProfile by remember { mutableStateOf(false) }
@@ -559,6 +565,8 @@ internal fun AccountContent(
                                     .clickable {
                                         isSignUpMode = signUp
                                         error = null
+                                        errorIsPassword = false
+                                        errorIsIdentity = false
                                     }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
@@ -577,13 +585,17 @@ internal fun AccountContent(
                 if (isSignUpMode) {
                     MicroIdeTextField(
                         value = regName,
-                        onValueChange = { regName = it; error = null },
+                        onValueChange = { regName = it; error = null; errorIsIdentity = false },
                         label = strings.displayNameLabel,
                     )
-                    MicroIdeTextField(
+                    OutlinedTextField(
                         value = regHandle,
-                        onValueChange = { regHandle = it; error = null },
-                        label = strings.usernameLabel,
+                        onValueChange = { regHandle = it; error = null; errorIsIdentity = false },
+                        label = { Text(strings.usernameLabel) },
+                        singleLine = true,
+                        isError = errorIsIdentity,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -592,9 +604,11 @@ internal fun AccountContent(
                     onValueChange = {
                         userId = it
                         error = null
+                        errorIsIdentity = false
                     },
                     label = { Text(if (isSignUpMode) strings.emailLabel else strings.devIdHint) },
                     singleLine = true,
+                    isError = errorIsIdentity,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -608,6 +622,7 @@ internal fun AccountContent(
                     onValueChange = {
                         password = it
                         error = null
+                        errorIsPassword = false
                     },
                     label = { Text(strings.passwordLabel) },
                     singleLine = true,
@@ -626,10 +641,18 @@ internal fun AccountContent(
                             )
                         }
                     },
-                    isError = error != null,
-                    supportingText = error?.let { msg -> { Text(msg, color = MaterialTheme.colorScheme.error) } },
+                    isError = errorIsPassword,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                error?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
 
                 MicroIdePrimaryButton(
                     label = when {
@@ -643,14 +666,30 @@ internal fun AccountContent(
                         val trimmedId = userId.trim()
                         if (trimmedId.isEmpty()) {
                             error = if (isSignUpMode) strings.emailLabel else strings.devIdHint
+                            errorIsIdentity = true
+                            errorIsPassword = false
                         } else if (password.length < 8) {
                             error = strings.passwordMinError
+                            errorIsPassword = true
+                            errorIsIdentity = false
                         } else {
                             busy = true
                             error = null
+                            errorIsPassword = false
+                            errorIsIdentity = false
                             scope.launch {
+                                val resolvedName = regName.trim().ifEmpty {
+                                    trimmedId.substringBefore('@').replaceFirstChar { it.uppercase() }
+                                }
+                                val resolvedHandle = regHandle.trim().removePrefix("@").ifEmpty {
+                                    trimmedId.substringBefore('@')
+                                        .lowercase()
+                                        .replace(Regex("[^a-z0-9_]"), "_")
+                                        .trim('_')
+                                        .ifEmpty { "maker" }
+                                }
                                 val result = if (isSignUpMode) {
-                                    onSignUp(trimmedId, password, regName.trim(), regHandle.trim())
+                                    onSignUp(trimmedId, password, resolvedName, resolvedHandle)
                                 } else {
                                     onSignIn(trimmedId, password)
                                 }
@@ -662,6 +701,8 @@ internal fun AccountContent(
                                     }
                                     is AppResult.Failure -> {
                                         val net = result.error as? AppError.Network
+                                        errorIsIdentity = net?.httpStatus == 409
+                                        errorIsPassword = net?.kind == NetworkKind.UNAUTHORIZED
                                         error = when {
                                             net?.kind == NetworkKind.UNAUTHORIZED -> strings.invalidCredentialsError
                                             net?.httpStatus == 409 -> strings.accountConflictError
@@ -742,6 +783,7 @@ internal fun AccountContent(
             message = strings.deleteAccountMsg,
             confirmLabel = strings.delete,
             dismissLabel = strings.cancel,
+            destructive = true,
             onConfirm = {
                 confirmDeleteAccount = false
                 busy = true
@@ -750,7 +792,13 @@ internal fun AccountContent(
                         is AppResult.Success -> {
                             signedIn = false
                             isDemoSession = false
+                            userId = ""
+                            password = ""
+                            regName = ""
+                            regHandle = ""
                             error = null
+                            errorIsPassword = false
+                            errorIsIdentity = false
                         }
                         is AppResult.Failure -> error = res.error.code
                     }

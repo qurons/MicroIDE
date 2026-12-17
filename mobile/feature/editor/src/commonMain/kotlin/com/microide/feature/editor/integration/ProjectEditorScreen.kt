@@ -99,7 +99,12 @@ fun ProjectEditorScreen(
         controller.setTheme(if (darkTheme) EditorTheme.DARK else EditorTheme.LIGHT)
     }
     DisposableEffect(path.pathString, controller) {
+        controller.setOnContentChanged {
+            binding.onEditorChanged()
+            dirty = binding.hasUnsavedChanges()
+        }
         onDispose {
+            controller.setOnContentChanged(null)
             val latest = controller.currentText()
             val diskContent = (store.read(path) as? FileResult.Ok)?.value ?: ""
             if (latest != diskContent) {

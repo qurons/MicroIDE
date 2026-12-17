@@ -13,6 +13,8 @@ import com.microide.feature.editor.api.EditorTheme
 import com.microide.feature.editor.engine.EditorEngine
 import com.microide.feature.editor.highlight.SyntaxColors
 import com.microide.feature.editor.highlight.TokenType
+import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.SubscriptionReceipt
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
@@ -61,20 +63,40 @@ object SoraEditorEngine : EditorEngine {
 class SoraEditorController : CodeEditorController {
 
     private var view: CodeEditor? = null
+    private var contentChangeReceipt: SubscriptionReceipt<ContentChangeEvent>? = null
+    private var onContentChanged: (() -> Unit)? = null
+    private var suppressChangeCallback: Boolean = false
     private var pendingText: String = ""
     private var theme: EditorTheme = EditorTheme.LIGHT
 
     internal fun attach(editor: CodeEditor) {
+        contentChangeReceipt?.unsubscribe()
         view = editor
         applyTheme(editor)
-        editor.setText(pendingText)
+        suppressChangeCallback = true
+        try {
+            editor.setText(pendingText)
+        } finally {
+            suppressChangeCallback = false
+        }
+        contentChangeReceipt = editor.subscribeAlways(ContentChangeEvent::class.java) {
+            if (!suppressChangeCallback) {
+                onContentChanged?.invoke()
+            }
+        }
     }
 
     internal fun detach(editor: CodeEditor) {
         if (view === editor) {
+            contentChangeReceipt?.unsubscribe()
+            contentChangeReceipt = null
             pendingText = editor.text.toString()
             view = null
         }
+    }
+
+    override fun setOnContentChanged(listener: (() -> Unit)?) {
+        onContentChanged = listener
     }
 
     /** Direct access for the Android benchmark harness (typing via the editor's own input path). */
@@ -85,7 +107,12 @@ class SoraEditorController : CodeEditorController {
 
     override fun setDocument(document: EditorDocument) {
         pendingText = document.text
-        view?.setText(document.text)
+        suppressChangeCallback = true
+        try {
+            view?.setText(document.text)
+        } finally {
+            suppressChangeCallback = false
+        }
     }
 
     override fun currentText(): String = view?.text?.toString() ?: pendingText

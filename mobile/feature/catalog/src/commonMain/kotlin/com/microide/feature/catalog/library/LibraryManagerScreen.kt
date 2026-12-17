@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
@@ -142,7 +143,13 @@ private fun LibraryManagerContent(
             onValueChange = { query = it },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
-            placeholder = { Text(strings.searchLibrariesHint) },
+            placeholder = {
+                Text(
+                    strings.searchLibrariesHint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -266,13 +273,21 @@ private fun LibraryManagerContent(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
                             ) {
-                                Text(lib.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "v${lib.latestVersion}",
+                                    text = lib.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Text(
+                                    text = "v${lib.latestVersion}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }

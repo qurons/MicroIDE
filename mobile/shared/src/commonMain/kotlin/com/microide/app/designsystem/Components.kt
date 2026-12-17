@@ -267,6 +267,7 @@ fun MicroIdeConfirmDialog(
     message: String,
     confirmLabel: String,
     dismissLabel: String = "Cancel",
+    destructive: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -275,7 +276,21 @@ fun MicroIdeConfirmDialog(
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
-            MicroIdePrimaryButton(label = confirmLabel, onClick = onConfirm)
+            if (destructive) {
+                Button(
+                    onClick = onConfirm,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.heightIn(min = MinTouchTarget),
+                ) {
+                    Text(confirmLabel, style = MaterialTheme.typography.labelLarge)
+                }
+            } else {
+                MicroIdePrimaryButton(label = confirmLabel, onClick = onConfirm)
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = MinTouchTarget)) {

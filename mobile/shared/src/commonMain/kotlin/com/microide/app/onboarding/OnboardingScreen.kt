@@ -19,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -314,10 +316,12 @@ fun OnboardingScreen(
 
                     Spacer(Modifier.height(18.dp))
 
-                    // Compact feature highlight chips
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Compact feature highlight chips (single-line pills; wrap by whole chip on narrow screens)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         step.highlights.forEach { tag ->
                             Surface(
@@ -330,7 +334,10 @@ fun OnboardingScreen(
                                     color = Color(0xFFCBD5E1),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 )
                             }
                         }
@@ -559,9 +566,7 @@ private fun StepTwoLiveCodeEditorHero(accent: Color, secondary: Color) {
         "  pinMode(LED, OUTPUT);",
         "  Serial.begin(115200);",
         "}",
-        "void loop() {",
-        "  digitalWrite(LED, HIGH);",
-        "}",
+        "void loop() { digitalWrite(LED, HIGH); }",
     )
     val totalChars = fullCode.sumOf { it.length }
     val visibleChars = (totalChars * typingProgress.coerceIn(0.15f, 1f)).toInt()

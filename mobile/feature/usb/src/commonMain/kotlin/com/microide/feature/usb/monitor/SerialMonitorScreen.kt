@@ -92,7 +92,7 @@ fun SerialMonitorScreen(
                     Column {
                         Text(strings.serialMonitorTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${ui.settings.baudRate} ${ui.settings.dataBits}${ui.settings.parity.name.first()}${ui.settings.stopBits.code} · $transportLabel",
+                            "${ui.settings.baudRate} ${ui.settings.dataBits}${ui.settings.parity.name.first()}${ui.settings.stopBits.displayLabel} · $transportLabel",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

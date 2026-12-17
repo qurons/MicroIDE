@@ -30,6 +30,9 @@ interface CodeEditorController {
 
     /** Scrolls so that zero-based [line] is visible. */
     fun scrollToLine(line: Int)
+
+    /** Optional live callback fired when the user edits text directly inside the native editor view. */
+    fun setOnContentChanged(listener: (() -> Unit)?) {}
 }
 
 data class EditorDocument(
