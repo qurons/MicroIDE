@@ -3,17 +3,21 @@ package com.microide.backend.build;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Durable PostgreSQL implementation of {@link BuildRepository} (MI-110 / MI-114 / MI-115) over the
- * Flyway-managed {@code build_job} and {@code build_log} tables (V6). Assigns per-build monotonic log
- * sequence IDs for gapless SSE {@code Last-Event-ID} resume.
+ * Durable PostgreSQL implementation of {@link BuildRepository} (MI-110 / MI-114 / MI-115 / P1-07) over the
+ * Flyway-managed {@code build_job} and {@code build_log} tables (V6/V8). Assigns per-build monotonic log
+ * sequence IDs for gapless SSE {@code Last-Event-ID} resume and persists {@code locked_dependencies_json}.
  */
 public class JdbcBuildRepository implements BuildRepository {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final RowMapper<BuildJob> JOB_MAPPER = (ResultSet rs, int n) -> new BuildJob(
             rs.getString("id"),
@@ -27,7 +31,7 @@ public class JdbcBuildRepository implements BuildRepository {
             toInstant(rs.getTimestamp("finished_at")),
             rs.getString("artifact_object_id"),
             rs.getString("error"),
-            List.of(),
+            deserializeDeps(rs.getString("locked_dependencies_json")),
             rs.getString("correlation_id"));
 
     private static final RowMapper<BuildLog> LOG_MAPPER = (ResultSet rs, int n) -> new BuildLog(
@@ -46,14 +50,15 @@ public class JdbcBuildRepository implements BuildRepository {
     public void save(BuildJob job) {
         jdbc.update(
                 "INSERT INTO build_job (id, owner_id, board_fqbn, source_ref, status, idempotency_key, "
-                        + "created_at, started_at, finished_at, artifact_object_id, error, correlation_id) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                        + "created_at, started_at, finished_at, artifact_object_id, error, correlation_id, locked_dependencies_json) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
                         + "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, started_at = EXCLUDED.started_at, "
                         + "finished_at = EXCLUDED.finished_at, artifact_object_id = EXCLUDED.artifact_object_id, "
-                        + "error = EXCLUDED.error, correlation_id = EXCLUDED.correlation_id",
+                        + "error = EXCLUDED.error, correlation_id = EXCLUDED.correlation_id, "
+                        + "locked_dependencies_json = EXCLUDED.locked_dependencies_json",
                 job.id(), job.ownerId(), job.boardFqbn(), job.sourceRef(), job.status().name(),
                 job.idempotencyKey(), toTs(job.createdAt()), toTs(job.startedAt()), toTs(job.finishedAt()),
-                job.artifactObjectId(), job.error(), job.correlationId());
+                job.artifactObjectId(), job.error(), job.correlationId(), serializeDeps(job.lockedDependencies()));
     }
 
     @Override
@@ -113,5 +118,25 @@ public class JdbcBuildRepository implements BuildRepository {
 
     private static Timestamp toTs(Instant instant) {
         return instant == null ? null : Timestamp.from(instant);
+    }
+
+    private static String serializeDeps(List<CreateBuildRequest.LockedDependency> deps) {
+        if (deps == null || deps.isEmpty()) {
+            return "[]";
+        }
+        return JSON.writeValueAsString(deps);
+    }
+
+    private static List<CreateBuildRequest.LockedDependency> deserializeDeps(String raw) {
+        if (raw == null || raw.isBlank() || "[]".equals(raw.trim())) {
+            return List.of();
+        }
+        try {
+            CreateBuildRequest.LockedDependency[] arr =
+                    JSON.readValue(raw, CreateBuildRequest.LockedDependency[].class);
+            return arr == null ? List.of() : Arrays.asList(arr);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 }
