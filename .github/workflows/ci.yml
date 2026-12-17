@@ -62,6 +62,13 @@ jobs:
       - name: Run KMP Android host tests and assemble Debug + Release APKs
         working-directory: mobile
         run: ./gradlew testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleRelease --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: microide-debug-apk
+          path: mobile/androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   mobile-ios:
     name: Mobile iOS KMP Tests & Framework Link
