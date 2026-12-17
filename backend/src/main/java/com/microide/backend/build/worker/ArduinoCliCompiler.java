@@ -145,14 +145,19 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
         }
         if (!bins.isEmpty()) {
             // Prefer the application image; skip auxiliary ESP32/AVR images (bootloader/partitions/boot_app0/merged).
-            return bins.stream()
+            // Note: AVR emits `sketch.ino.with_bootloader.bin` alongside `sketch.ino.hex`; do NOT fall back to
+            // `with_bootloader.bin` when an application `.hex` exists!
+            Path appBin = bins.stream()
                     .filter(p -> {
                         String n = p.getFileName().toString();
                         return !n.contains("bootloader") && !n.contains("partitions")
                                 && !n.contains("boot_app0") && !n.contains("merged");
                     })
                     .findFirst()
-                    .orElse(bins.get(0));
+                    .orElse(null);
+            if (appBin != null) {
+                return appBin;
+            }
         }
         if (!hexes.isEmpty()) {
             return hexes.stream()
@@ -160,7 +165,7 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
                     .findFirst()
                     .orElse(hexes.get(0));
         }
-        return null;
+        return bins.isEmpty() ? null : bins.get(0);
     }
 
     @Override

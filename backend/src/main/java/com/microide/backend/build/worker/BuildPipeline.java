@@ -2,6 +2,7 @@ package com.microide.backend.build.worker;
 
 import com.microide.backend.build.BuildJob;
 import com.microide.backend.build.BuildService;
+import com.microide.backend.build.BuildStatus;
 import com.microide.backend.build.CreateBuildRequest;
 import com.microide.backend.build.worker.isolation.EphemeralWorkspace;
 import com.microide.backend.queue.Job;
@@ -94,9 +95,15 @@ public class BuildPipeline {
             MDC.put(CorrelationIds.MDC_KEY, spec.correlationId());
         }
 
-        if (builds.isCancelled(q.id())) {
+        BuildJob existing = builds.get(spec.ownerId(), q.id());
+        if (existing.status() == BuildStatus.CANCELLED) {
             queue.cancel(q.id(), Instant.now());
-            return Optional.of(builds.get(spec.ownerId(), q.id()));
+            return Optional.of(existing);
+        }
+        if (existing.status() != BuildStatus.QUEUED) {
+            // Legacy/terminal build still lingering in job_queue: retire permanently to prevent zombie requeue loops.
+            queue.failTerminal(q.id(), workerId, "build already in terminal state " + existing.status(), Instant.now());
+            return Optional.of(existing);
         }
 
         EphemeralWorkspace ephemeral = null;
