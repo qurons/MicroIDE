@@ -12,7 +12,10 @@ ENV ARDUINO_CLI_VERSION=1.2.0 \
 # ContainerRunSpec + docs/notes/MI-112-isolation.md) so an untrusted build cannot touch host secrets,
 # filesystem or network.
 
+# Apply Debian security updates on top of the pinned base so the Trivy gate (CRITICAL/HIGH with a fix)
+# does not fail on packages that were patched after the base tag was published.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
