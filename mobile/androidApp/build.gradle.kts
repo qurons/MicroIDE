@@ -17,7 +17,7 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
     }
 
@@ -90,7 +90,9 @@ dependencies {
     implementation(projects.feature.usb) // MI-121: Android multi-chipset USB serial transport
     implementation(projects.feature.buildflow) // Task 1: AndroidToolchainRunner for offline compilation
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.play.app.update.ktx)
 
     // MI-030 editor benchmark harness (benchmark build type only).
     "benchmarkImplementation"(projects.feature.editor)

@@ -57,6 +57,7 @@ class MicroIdeApplication : Application() {
             serialTransportFactory = { deviceName -> CdcAcmSerialTransport(applicationContext, deviceName) },
             usbDeviceSource = usbSource,
             toolchainRunner = AndroidToolchainRunner(applicationContext),
+            appVersionCode = BuildConfig.VERSION_CODE,
         ).also {
             it.seedOfflineCatalogIfEmpty()
             it.seedDefaultProjectIfEmpty()

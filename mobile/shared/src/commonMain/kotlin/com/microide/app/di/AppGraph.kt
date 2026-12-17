@@ -61,6 +61,8 @@ import com.microide.feature.sync.SqlDelightLocalProjectStore
 import com.microide.feature.sync.SyncUnavailableException
 import com.microide.feature.sync.auth.AuthApi
 import com.microide.feature.sync.auth.KtorAuthApi
+import com.microide.feature.sync.update.AppUpdateChecker
+import com.microide.feature.sync.update.KtorAppUpdateChecker
 import com.microide.feature.usb.UsbDeviceSource
 import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
 import com.microide.feature.usb.model.UsbDeviceDescriptor
@@ -104,7 +106,13 @@ class AppGraph(
     private val serialTransportFactory: ((deviceName: String) -> SerialTransport)? = null,
     val usbDeviceSource: UsbDeviceSource? = null,
     val toolchainRunner: ToolchainRunner? = null,
+    val appVersionCode: Int = 1,
+    private val updateCheckerOverride: AppUpdateChecker? = null,
 ) {
+    /** Backend version-policy checker (`/api/v1/system/info`) driving Force / Optional Update UI. */
+    val updateChecker: AppUpdateChecker? by lazy {
+        updateCheckerOverride ?: boardApiBaseUrl?.let { KtorAppUpdateChecker.create(it) }
+    }
     /** Application-scoped navigation stack (survives rotation & integrates with Android BackHandler). */
     val navigator: Navigator = Navigator()
 

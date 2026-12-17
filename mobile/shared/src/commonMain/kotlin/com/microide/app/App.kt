@@ -42,6 +42,8 @@ import com.microide.app.onboarding.LanguagePickerDialog
 import com.microide.app.onboarding.LanguageSelectionScreen
 import com.microide.app.onboarding.OnboardingScreen
 import com.microide.app.projects.ProjectsScreen
+import com.microide.app.update.ForceUpdateOverlay
+import com.microide.app.update.OptionalUpdateBanner
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.Strings
 import com.microide.core.common.time.EpochClock
@@ -58,6 +60,7 @@ import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
 import com.microide.feature.project.ProjectTemplates
 import com.microide.feature.sync.SyncState
+import com.microide.feature.sync.update.UpdateRequirement
 import com.microide.feature.usb.lab.UsbLabScreen
 import com.microide.feature.usb.monitor.SerialMonitorScreen
 
@@ -70,12 +73,22 @@ import com.microide.feature.usb.monitor.SerialMonitorScreen
 fun App(
     graph: AppGraph = remember { AppGraph() },
     onDarkThemeChanged: (Boolean) -> Unit = {},
+    onRequestAppUpdate: (String) -> Unit = {},
 ) {
     val navigator = graph.navigator
     val systemDark = isSystemInDarkTheme()
     val language by graph.language.collectAsState()
     var showLanguagePicker by remember(graph) { mutableStateOf(!graph.isLanguageSelected()) }
     var showOnboarding by remember(graph) { mutableStateOf(!graph.isOnboardingCompleted()) }
+    var updateRequirement by remember(graph) { mutableStateOf<UpdateRequirement>(UpdateRequirement.UpToDate) }
+    var optionalUpdateDismissed by remember(graph) { mutableStateOf(false) }
+
+    // Check server-side minimum/latest Android version policy on startup (fails open when offline).
+    LaunchedEffect(graph) {
+        graph.updateChecker?.let { checker ->
+            updateRequirement = checker.check(graph.appVersionCode)
+        }
+    }
 
     // Keep Home, USB Devices, Serial Monitor, and Build/Flash synced to one live USB device stream.
     LaunchedEffect(graph, graph.usbDeviceSource) {
@@ -109,35 +122,55 @@ fun App(
             LocalAppGraph provides graph,
             LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         ) {
-            Crossfade(
-                targetState = launchStage,
-                animationSpec = tween(durationMillis = 320),
-                label = "launchStage",
-            ) { stage ->
-                when (stage) {
-                    0 -> LanguageSelectionScreen(
-                        selected = language,
-                        onSelect = { graph.saveLanguage(it) },
+            Box(Modifier.fillMaxSize()) {
+                val forced = updateRequirement as? UpdateRequirement.ForceUpdateRequired
+                if (forced != null) {
+                    ForceUpdateOverlay(
+                        requirement = forced,
+                        language = language,
+                        onUpdateClick = onRequestAppUpdate,
+                    )
+                } else {
+                    Crossfade(
+                        targetState = launchStage,
+                        animationSpec = tween(durationMillis = 320),
+                        label = "launchStage",
+                    ) { stage ->
+                        when (stage) {
+                            0 -> LanguageSelectionScreen(
+                                selected = language,
+                                onSelect = { graph.saveLanguage(it) },
                         onContinue = {
                             graph.saveLanguage(language)
                             graph.markLanguageSelected()
                             showLanguagePicker = false
                         },
                     )
-                    1 -> OnboardingScreen(
-                        onFinished = {
-                            graph.markOnboardingCompleted()
-                            showOnboarding = false
-                        },
-                    )
-                    else -> ObsidianShell(
-                        navigator = navigator,
-                        graph = graph,
-                        dark = dark,
-                        themeMode = themeMode,
-                        onSelectThemeMode = ::updateTheme,
-                        onToggleTheme = { updateTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
-                    )
+                            1 -> OnboardingScreen(
+                                onFinished = {
+                                    graph.markOnboardingCompleted()
+                                    showOnboarding = false
+                                },
+                            )
+                            else -> ObsidianShell(
+                                navigator = navigator,
+                                graph = graph,
+                                dark = dark,
+                                themeMode = themeMode,
+                                onSelectThemeMode = ::updateTheme,
+                                onToggleTheme = { updateTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
+                            )
+                        }
+                    }
+                    val optional = updateRequirement as? UpdateRequirement.OptionalUpdate
+                    if (optional != null && !optionalUpdateDismissed && launchStage == 2) {
+                        OptionalUpdateBanner(
+                            requirement = optional,
+                            language = language,
+                            onUpdateClick = onRequestAppUpdate,
+                            onDismiss = { optionalUpdateDismissed = true },
+                        )
+                    }
                 }
             }
         }

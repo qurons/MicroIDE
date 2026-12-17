@@ -29,6 +29,11 @@ management:
 
 microide:
   version: ${MICROIDE_VERSION:0.1.0-SNAPSHOT}
+  mobile:
+    min-android-version-code: ${MICROIDE_MIN_ANDROID_VERSION_CODE:1}
+    latest-android-version-code: ${MICROIDE_LATEST_ANDROID_VERSION_CODE:1}
+    play-store-url: ${MICROIDE_PLAY_STORE_URL:https://play.google.com/store/apps/details?id=uz.mosin.microide}
+    min-ios-version: ${MICROIDE_MIN_IOS_VERSION:1.0.0}
 
 logging:
   pattern:

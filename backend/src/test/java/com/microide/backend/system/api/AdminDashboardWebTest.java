@@ -59,6 +59,12 @@ class AdminDashboardWebTest {
         mvc.perform(get("/api/v1/system/openapi"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("openapi:")));
+
+        mvc.perform(get("/api/v1/system/info"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minAndroidVersionCode").value(1))
+                .andExpect(jsonPath("$.latestAndroidVersionCode").value(1))
+                .andExpect(jsonPath("$.playStoreUrl").value("https://play.google.com/store/apps/details?id=uz.mosin.microide"));
     }
 
     @Test
