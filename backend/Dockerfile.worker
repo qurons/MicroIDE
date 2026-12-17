@@ -10,6 +10,8 @@ RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
 FROM eclipse-temurin:21.0.6_7-jre-jammy AS runtime
 ARG TARGETARCH=amd64
 ARG ARDUINO_CLI_VERSION=1.1.1
+ARG AVR_CORE_VERSION=1.8.8
+ARG ESP32_CORE_VERSION=4.0.0
 ARG INSTALL_ESP32_CORE=true
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -21,22 +23,42 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod +x /usr/local/bin/arduino-cli
 
 RUN groupadd -g 10001 -r microide && useradd -u 10001 -r -g microide -m -d /home/microide microide \
-    && mkdir -p /app && chown -R microide:microide /app /home/microide
+    && mkdir -p /app /home/microide/locked-libs && chown -R microide:microide /app /home/microide
 WORKDIR /app
 
 USER 10001:10001
 ENV HOME=/home/microide \
     ARDUINO_DIRECTORIES_DATA=/home/microide/.arduino15 \
     ARDUINO_DIRECTORIES_DOWNLOADS=/home/microide/.arduino15/staging \
-    ARDUINO_DIRECTORIES_USER=/home/microide/Arduino
+    ARDUINO_DIRECTORIES_USER=/home/microide/Arduino \
+    MICROIDE_LOCKED_LIBS_DIR=/home/microide/locked-libs
 
-# Pre-install AVR (Arduino Uno/Nano/Mega) and optional ESP32 toolchains BEFORE copying app.jar so
-# future backend code changes reuse this cached toolchain layer in seconds.
+# Pre-install pinned AVR & ESP32 cores BEFORE copying app.jar so future backend edits reuse this layer (P1-07).
 RUN arduino-cli config init \
     && arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json \
     && arduino-cli core update-index \
-    && arduino-cli core install arduino:avr \
-    && if [ "$INSTALL_ESP32_CORE" = "true" ]; then arduino-cli core install esp32:esp32; fi \
+    && arduino-cli core install "arduino:avr@${AVR_CORE_VERSION}" \
+    && if [ "$INSTALL_ESP32_CORE" = "true" ]; then arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"; fi \
+    && rm -rf /home/microide/.arduino15/staging
+
+# Pre-install pinned curated catalog libraries into an isolated immutable store so each build only links
+# the exact libraries declared in CreateBuildRequest.lockedDependencies via `--library` (P1-07).
+RUN arduino-cli lib update-index \
+    && install_locked() { \
+         cid="$1"; name="$2"; ver="$3"; \
+         tmp="/tmp/lib_${cid}_${ver}"; \
+         mkdir -p "$tmp/libraries"; \
+         ARDUINO_DIRECTORIES_USER="$tmp" arduino-cli lib install --no-deps "${name}@${ver}"; \
+         src=$(find "$tmp/libraries" -mindepth 1 -maxdepth 1 -type d | head -n 1); \
+         mv "$src" "/home/microide/locked-libs/${cid}@${ver}"; \
+         rm -rf "$tmp"; \
+       } \
+    && install_locked "arduinojson" "ArduinoJson" "7.2.0" \
+    && install_locked "adafruit-busio" "Adafruit BusIO" "1.16.1" \
+    && install_locked "adafruit-sensor" "Adafruit Unified Sensor" "1.1.14" \
+    && install_locked "adafruit-bme280" "Adafruit BME280 Library" "2.2.4" \
+    && install_locked "dht-sensor" "DHT sensor library" "1.4.6" \
+    && install_locked "pubsubclient" "PubSubClient" "2.8.0" \
     && rm -rf /home/microide/.arduino15/staging
 
 COPY --from=build --chown=10001:10001 /src/build/libs/*.jar /app/app.jar

@@ -18,6 +18,7 @@ import java.util.UUID;
 public class ProjectService {
 
     private static final Duration SOURCE_RETENTION = Duration.ofDays(90);
+    private static final int MAX_PROJECT_SOURCE_BYTES = 10 * 1024 * 1024; // 10 MiB ceiling (P2-03)
 
     private final ProjectRepository repository;
     private final ObjectStorage storage;
@@ -64,6 +65,12 @@ public class ProjectService {
 
     public Project uploadSource(AuthPrincipal principal, UUID id, byte[] content, String expectedSha256) {
         Project project = requireVisible(principal, id);
+        if (content == null || content.length == 0) {
+            throw new IllegalArgumentException("Project source payload must not be empty.");
+        }
+        if (content.length > MAX_PROJECT_SOURCE_BYTES) {
+            throw new IllegalArgumentException("Project source payload exceeds 10 MiB limit.");
+        }
         String actual = Checksums.sha256Hex(content);
         if (expectedSha256 != null && !Checksums.matches(expectedSha256, content)) {
             throw new InvalidChecksumException();

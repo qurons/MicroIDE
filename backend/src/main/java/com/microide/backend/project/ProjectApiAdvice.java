@@ -25,6 +25,11 @@ class ProjectApiAdvice {
         return problem(HttpStatus.BAD_REQUEST, "Bad Request", "urn:microide:problem:project.checksum", "Source checksum mismatch.");
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    ProblemDetail badRequest(IllegalArgumentException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", "urn:microide:problem:project.validation", ex.getMessage());
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     ProblemDetail unauthorized(UnauthorizedException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", "urn:microide:problem:unauthorized", "Authentication required.");

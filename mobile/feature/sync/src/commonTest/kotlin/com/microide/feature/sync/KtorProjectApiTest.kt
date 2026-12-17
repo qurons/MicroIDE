@@ -147,4 +147,48 @@ class KtorProjectApiTest {
         assertEquals("", projects[0].content)
         assertEquals(1L, projects[0].version)
     }
+
+    @Test
+    fun multiFileProjectRoundTripsAsZipArchive() = runTest {
+        val uuid = "55555555-5555-5555-5555-555555555555"
+        var uploadedZip = ByteArray(0)
+        val files = mapOf(
+            "src/main.ino" to "#include \"drivers/pins.h\"\nvoid setup(){}\nvoid loop(){}\n",
+            "src/drivers/pins.h" to "#define LED_PIN 48\n",
+            "microide.json" to "{\"schemaVersion\":1}\n",
+        )
+        val projectApi = api { req ->
+            when {
+                req.method.value == "POST" && req.url.encodedPath.endsWith("/projects") -> respond(
+                    """{"id":"$uuid","name":"Multi","boardFqbn":"esp32:esp32:esp32s3","version":1}""",
+                    HttpStatusCode.Created, jsonHeaders,
+                )
+                req.method.value == "POST" && req.url.encodedPath.endsWith("/source") -> {
+                    uploadedZip = (req.body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes()
+                    respond(
+                        """{"id":"$uuid","name":"Multi","boardFqbn":"esp32:esp32:esp32s3","version":2}""",
+                        HttpStatusCode.OK, jsonHeaders,
+                    )
+                }
+                req.method.value == "GET" && req.url.encodedPath.endsWith("/projects") -> respond(
+                    """[{"id":"$uuid","name":"Multi","boardFqbn":"esp32:esp32:esp32s3","version":2}]""",
+                    HttpStatusCode.OK, jsonHeaders,
+                )
+                req.method.value == "GET" && req.url.encodedPath.endsWith("/source") -> respond(
+                    uploadedZip, HttpStatusCode.OK, headersOf("Content-Type", "application/zip"),
+                )
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+
+        val pushed = projectApi.push(
+            ProjectSnapshot("local-multi", "Multi", "esp32:esp32:esp32s3", files["src/main.ino"]!!, 0, files),
+        )
+        assertEquals(2L, pushed.version)
+        assertTrue(SyncZipCodec.isZip(uploadedZip), "Multi-file project must upload as ZIP")
+
+        val listed = projectApi.list().single()
+        assertEquals(files, listed.files)
+        assertEquals(files["src/main.ino"], listed.content)
+    }
 }

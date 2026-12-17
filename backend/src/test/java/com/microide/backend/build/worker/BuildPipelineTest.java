@@ -203,4 +203,23 @@ class BuildPipelineTest {
                 "compiler diagnostics should be captured in the build log");
         assertEquals(JobState.DEAD, queue.find(id).orElseThrow().state());
     }
+
+    @Test
+    void unsupportedBoardFqbnRejectedAtApiBoundaryAndLibraryFlagsAppended() {
+        ObjectStorage storage = new InMemoryObjectStorage();
+        BuildService builds = new BuildService(new InMemoryBuildRepository(), storage);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.microide.backend.build.BuildException.class,
+                () -> builds.create("alice", "k-bad-fqbn", new CreateBuildRequest("evil:unknown:board", "sources/x.zip")));
+
+        ArduinoCliCompiler cli = new ArduinoCliCompiler("arduino-cli");
+        java.util.List<String> cmd = cli.buildCommand(
+                new Compiler.CompileRequest(
+                        "esp32:esp32:esp32s3",
+                        "/tmp/sketch",
+                        java.util.List.of("/home/microide/locked-libs/arduinojson@7.2.0")),
+                "/tmp/out");
+        assertTrue(cmd.contains("--library"));
+        assertTrue(cmd.contains("/home/microide/locked-libs/arduinojson@7.2.0"));
+    }
 }

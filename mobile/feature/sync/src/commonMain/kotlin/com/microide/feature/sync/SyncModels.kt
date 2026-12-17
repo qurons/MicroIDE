@@ -1,12 +1,17 @@
 package com.microide.feature.sync
 
-/** A project's synced data + monotonic server version (MI-141). */
+/**
+ * A project's synced data + monotonic server version (MI-141 / P2-01).
+ * Multi-file workspaces populate [files] (relative path -> UTF-8 content); legacy single-file callers
+ * continue using [content].
+ */
 data class ProjectSnapshot(
     val id: String,
     val name: String,
     val boardFqbn: String,
     val content: String,
     val version: Long,
+    val files: Map<String, String> = emptyMap(),
 )
 
 /**

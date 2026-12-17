@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -41,6 +42,11 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
 
     @Override
     public CompileOutcome compile(CompileRequest request, Consumer<String> logSink) {
+        return compile(request, logSink, () -> false);
+    }
+
+    @Override
+    public CompileOutcome compile(CompileRequest request, Consumer<String> logSink, BooleanSupplier isCancelled) {
         Path outputDir;
         try {
             outputDir = Files.createTempDirectory("microide-build-");
@@ -75,7 +81,20 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            boolean finished = process.waitFor(COMPILE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(COMPILE_TIMEOUT_SECONDS);
+            boolean finished = false;
+            while (System.nanoTime() < deadlineNanos) {
+                if (isCancelled != null && isCancelled.getAsBoolean()) {
+                    process.destroyForcibly();
+                    readerThread.join(1000);
+                    logSink.accept("[cancelled] Terminated arduino-cli compiler process");
+                    return CompileOutcome.fail("build cancelled");
+                }
+                if (process.waitFor(250, TimeUnit.MILLISECONDS)) {
+                    finished = true;
+                    break;
+                }
+            }
             if (!finished) {
                 process.destroyForcibly();
                 readerThread.join(1000);
@@ -129,6 +148,10 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
         cmd.add("--warnings");
         cmd.add("all");
         cmd.add("--clean");
+        for (String libPath : request.libraryPaths()) {
+            cmd.add("--library");
+            cmd.add(libPath);
+        }
         cmd.add(request.sourceRef());
         return List.copyOf(cmd);
     }

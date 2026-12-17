@@ -1,6 +1,7 @@
 package com.microide.backend.build;
 
 import com.microide.backend.build.api.ArtifactDto;
+import com.microide.backend.catalog.BoardCatalog;
 import com.microide.backend.shared.observability.BuildMetrics;
 import com.microide.backend.shared.web.CorrelationIds;
 import com.microide.backend.storage.ObjectStorage;
@@ -69,6 +70,7 @@ public class BuildService {
         if (request == null || isBlank(request.boardFqbn())) {
             throw new BuildException(VALIDATION, "boardFqbn is required");
         }
+        validateBoardFqbn(request.boardFqbn());
         if (isBlank(request.sourceRef())) {
             throw new BuildException(VALIDATION, "sourceRef is required");
         }
@@ -213,6 +215,22 @@ public class BuildService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /** Validates FQBN against the curated BoardCatalog and restricts optional 4th-segment board menu flags (P2-04). */
+    private static void validateBoardFqbn(String fqbn) {
+        String trimmed = fqbn.trim();
+        String[] parts = trimmed.split(":", -1);
+        if (parts.length < 3 || parts.length > 4) {
+            throw new BuildException(VALIDATION, "boardFqbn must have format vendor:arch:board[:options]");
+        }
+        String baseFqbn = parts[0] + ":" + parts[1] + ":" + parts[2];
+        if (BoardCatalog.findByFqbn(baseFqbn).isEmpty()) {
+            throw new BuildException(VALIDATION, "unsupported boardFqbn: " + baseFqbn);
+        }
+        if (parts.length == 4 && !parts[3].matches("[A-Za-z0-9_=,.-]{1,128}")) {
+            throw new BuildException(VALIDATION, "boardFqbn contains unsafe option characters");
+        }
     }
 
     private static void validateSourceRef(String ref) {

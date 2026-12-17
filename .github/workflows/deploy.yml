@@ -84,10 +84,13 @@ jobs:
           ssh -i /tmp/deploy_key -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" "
             set -euo pipefail
             cd /opt/microide
-            # P1-15: Require valid non-empty PostgreSQL backup before deploying production updates
+            # P1-15: Require valid non-empty PostgreSQL & S3 backups before deploying production updates
             /opt/microide/infra/backup-postgres.sh
-            LATEST_DUMP=\$(ls -1t /var/backups/microide/*.sql.gz 2>/dev/null | head -n 1 || true)
+            LATEST_DUMP=\$(ls -1t /var/backups/microide/microide_*.sql.gz 2>/dev/null | head -n 1 || true)
             test -n \"\$LATEST_DUMP\" && test -s \"\$LATEST_DUMP\" && gzip -t \"\$LATEST_DUMP\"
+            /opt/microide/infra/backup-s3.sh
+            LATEST_S3=\$(ls -1t /var/backups/microide/microide_s3_*.tar.gz 2>/dev/null | head -n 1 || true)
+            test -n \"\$LATEST_S3\" && test -s \"\$LATEST_S3\" && gzip -t \"\$LATEST_S3\"
             git fetch origin main && git checkout ${{ github.sha }}
             docker compose -f infra/docker-compose.prod.yml --env-file infra/.env up -d --build
           "

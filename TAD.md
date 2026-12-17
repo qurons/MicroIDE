@@ -1,11 +1,9 @@
 # MicroIDE --- Technical Architecture Document (TAD)
 
-**Hujjat versiyasi:** 1.0\
-**Sana:** 2026-12-13\
-**Holat:** Architecture baseline / implementation uchun boshlang'ich
-hujjat\
-**Mahsulot:** Android-first mobil Embedded Development IDE; keyinchalik
-iOS
+**Hujjat versiyasi:** 1.1\
+**Sana:** 2026-12-17\
+**Holat:** Production baseline (Android-first release + iOS shared KMP framework tayyor; split API/Worker deployable)\
+**Mahsulot:** Android-first mobil Embedded Development IDE (KMP shared UI/domain iOS bilan bo'lishiladi)
 
 ------------------------------------------------------------------------
 

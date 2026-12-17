@@ -34,10 +34,18 @@ class KtorProjectApi(
 
     override suspend fun list(): List<ProjectSnapshot> = guard {
         client.get("$baseUrl/projects") { authorize() }.body<List<ProjectDto>>().map { dto ->
-            val content = runCatching {
-                client.get("$baseUrl/projects/${dto.id}/source") { authorize() }.body<ByteArray>().decodeToString()
-            }.getOrDefault("")
-            dto.toSnapshot(content)
+            val rawBytes = runCatching {
+                client.get("$baseUrl/projects/${dto.id}/source") { authorize() }.body<ByteArray>()
+            }.getOrDefault(ByteArray(0))
+            if (SyncZipCodec.isZip(rawBytes)) {
+                val decoded = runCatching { SyncZipCodec.decode(rawBytes) }.getOrDefault(emptyMap())
+                val primary = decoded.entries.firstOrNull { it.key.endsWith(".ino") }?.value
+                    ?: decoded.values.firstOrNull()
+                    ?: ""
+                dto.toSnapshot(primary, decoded)
+            } else {
+                dto.toSnapshot(rawBytes.decodeToString(), emptyMap())
+            }
         }
     }
 
@@ -55,12 +63,14 @@ class KtorProjectApi(
                 setBody(ProjectBody(snapshot.name, snapshot.boardFqbn))
             }.body<ProjectDto>()
         }
+        val useZip = snapshot.files.isNotEmpty()
+        val payloadBytes = if (useZip) SyncZipCodec.encode(snapshot.files) else snapshot.content.encodeToByteArray()
         val afterSource = client.post("$baseUrl/projects/${metadata.id}/source") {
             authorize()
-            contentType(ContentType.Application.OctetStream)
-            setBody(snapshot.content.encodeToByteArray())
+            contentType(if (useZip) ContentType.Application.Zip else ContentType.Application.OctetStream)
+            setBody(payloadBytes)
         }.body<ProjectDto>()
-        afterSource.toSnapshot(snapshot.content)
+        afterSource.toSnapshot(snapshot.content, snapshot.files)
     }
 
     private fun HttpRequestBuilder.authorize() = header(HttpHeaders.Authorization, "Bearer $token")
@@ -99,5 +109,5 @@ private data class ProjectDto(
 @Serializable
 private data class ProjectBody(val name: String, val boardFqbn: String)
 
-private fun ProjectDto.toSnapshot(content: String): ProjectSnapshot =
-    ProjectSnapshot(id, name, boardFqbn.orEmpty(), content, version)
+private fun ProjectDto.toSnapshot(content: String, files: Map<String, String> = emptyMap()): ProjectSnapshot =
+    ProjectSnapshot(id, name, boardFqbn.orEmpty(), content, version, files)

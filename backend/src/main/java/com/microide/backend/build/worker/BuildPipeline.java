@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -122,6 +124,7 @@ public class BuildPipeline {
             MaterializedSource materialized = materializeSource(spec, logSink);
             ephemeral = materialized.workspace();
             String effectiveSourceRef = materialized.sourcePath();
+            List<String> resolvedLibs = resolveLockedLibraries(existing.lockedDependencies(), logSink);
 
             if (builds.isCancelled(q.id())) {
                 queue.cancel(q.id(), Instant.now());
@@ -129,8 +132,9 @@ public class BuildPipeline {
             }
 
             Compiler.CompileOutcome outcome = compiler.compile(
-                    new Compiler.CompileRequest(resolveCompileFqbn(spec.boardFqbn()), effectiveSourceRef),
-                    logSink);
+                    new Compiler.CompileRequest(resolveCompileFqbn(spec.boardFqbn()), effectiveSourceRef, resolvedLibs),
+                    logSink,
+                    () -> builds.isCancelled(q.id()));
 
             if (builds.isCancelled(q.id())) {
                 queue.cancel(q.id(), Instant.now());
@@ -347,6 +351,44 @@ public class BuildPipeline {
             case "arduino:avr:pro3v3" -> "arduino:avr:pro:cpu=8MHzatmega328";
             default -> fqbn;
         };
+    }
+
+    /**
+     * Resolves pinned {@code lockedDependencies} against the immutable pre-installed library store
+     * ({@code MICROIDE_LOCKED_LIBS_DIR}, default {@code /home/microide/locked-libs}) so builds link
+     * ONLY the exact declared library versions (P1-07).
+     */
+    static List<String> resolveLockedLibraries(
+            List<CreateBuildRequest.LockedDependency> deps,
+            Consumer<String> logSink) {
+        if (deps == null || deps.isEmpty()) {
+            return List.of();
+        }
+        String dirEnv = System.getenv("MICROIDE_LOCKED_LIBS_DIR");
+        Path storeRoot = Path.of((dirEnv == null || dirEnv.isBlank()) ? "/home/microide/locked-libs" : dirEnv)
+                .toAbsolutePath().normalize();
+        if (!Files.isDirectory(storeRoot)) {
+            return List.of();
+        }
+        List<String> resolved = new ArrayList<>();
+        for (CreateBuildRequest.LockedDependency dep : deps) {
+            if (dep == null || dep.libraryId() == null || dep.version() == null) {
+                continue;
+            }
+            String cleanId = dep.libraryId().trim().toLowerCase(Locale.ROOT);
+            String cleanVer = dep.version().trim();
+            if (!cleanId.matches("[a-z0-9._-]+") || !cleanVer.matches("[0-9A-Za-z._-]+")) {
+                throw new InvalidSourceArchiveException("INVALID_DEPENDENCY: unsafe library coordinate " + dep.libraryId());
+            }
+            Path candidate = storeRoot.resolve(cleanId + "@" + cleanVer).normalize();
+            if (!candidate.startsWith(storeRoot) || !Files.isDirectory(candidate)) {
+                throw new InvalidSourceArchiveException(
+                        "LOCKED_LIBRARY_UNAVAILABLE: " + cleanId + "@" + cleanVer + " is not in the pinned worker library store");
+            }
+            resolved.add(candidate.toString());
+            logSink.accept("[libs] Linked pinned library " + cleanId + "@" + cleanVer);
+        }
+        return List.copyOf(resolved);
     }
 
     static String metadataKey(String buildId) {
