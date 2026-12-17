@@ -90,10 +90,7 @@ class LocalBuildOrchestrator(
             BoardPlatform.AVR -> AvrRecipe(board, toolchain)
             BoardPlatform.ESP32, BoardPlatform.ESP32S3, BoardPlatform.ESP32C3 ->
                 Esp32Recipe(board, toolchain, options, host::md5, host::sha256)
-            BoardPlatform.ESP8266 -> throw BuildFailure(
-                "board",
-                "ESP8266 offline packaging (elf2bin) is not implemented yet — use the cloud build for ${board.name}",
-            )
+            BoardPlatform.ESP8266 -> Esp8266Recipe(board, toolchain, options)
         }
 
         val buildDir = "$buildRoot/${board.fqbn.replace(':', '_')}"
@@ -162,6 +159,7 @@ class LocalBuildOrchestrator(
         // --- link / package / size -----------------------------------------------------------------
         stage("Link", 80, "Linking firmware.elf")
         val elf = "$buildDir/sketch.elf"
+        recipe.prelink(buildDir).forEach { exec("link", it) }
         exec("link", recipe.link(objects, coreArchive, elf, buildDir))
 
         stage("Package", 90, "Generating ${if (board.platform == BoardPlatform.AVR) "HEX" else "BIN images"}")

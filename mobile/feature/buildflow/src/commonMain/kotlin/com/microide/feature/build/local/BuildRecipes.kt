@@ -26,6 +26,9 @@ internal interface BuildRecipe {
     val coreCacheKey: String
 
     fun prepare(host: BuildHost, buildDir: String) = Unit
+
+    /** Commands run right before [link] (e.g. generating linker scripts with the C preprocessor). */
+    fun prelink(buildDir: String): List<ToolInvocation> = emptyList()
     fun compile(source: String, objectFile: String, includeDirs: List<String>, workDir: String): ToolInvocation
     fun archive(archive: String, objects: List<String>, workDir: String): ToolInvocation
     fun link(objects: List<String>, coreArchive: String, elf: String, workDir: String): ToolInvocation
@@ -257,6 +260,173 @@ internal class Esp32Recipe(
             regions = regions,
             uploadSpeed = board.upload.speed,
         )
+    }
+}
+
+/**
+ * esp8266 Arduino core 3.1.x `platform.txt` (NONOS SDK 2.2.x, lwIP v2 low memory, VTABLES in flash,
+ * 32 KiB IRAM + 32 KiB cache). The flash image is produced by [Esp8266ImageBuilder] (port of `elf2bin.py`).
+ */
+internal class Esp8266Recipe(
+    private val board: BoardDefinition,
+    private val tc: InstalledToolchain,
+    private val options: Map<String, String>,
+) : BuildRecipe {
+    private val sdk = tc.sdkDir ?: "${tc.coreDir}/tools/sdk"
+    private val flashMode = options["FlashMode"] ?: if (board.build.variant == "generic") "dout" else "dio"
+    private val flashFreq = options["FlashFreq"] ?: "40"
+    private val layout: FlashLayout = FlashLayout.of(options["eesz"] ?: defaultLayout())
+
+    override val coreSourceDir = "${tc.coreDir}/cores/${board.build.core}"
+    override val variantDir = "${tc.coreDir}/variants/${board.build.variant}"
+    override val libraryRoots = listOf("${tc.coreDir}/libraries")
+    override val coreCacheKey = sanitize("${board.fqbn}-${options.entries.sortedBy { it.key }.joinToString("_") { "${it.key}=${it.value}" }}-${tc.version}")
+
+    private var generatedDir = ""
+
+    private fun defaultLayout() = if (board.memory.flash >= 4 * 1024 * 1024) "4M2M" else "1M64"
+
+    override fun prepare(host: BuildHost, buildDir: String) {
+        generatedDir = "$buildDir/core"
+        host.mkdirs(generatedDir)
+        host.mkdirs("$buildDir/ld")
+        // Normally written by the core's makecorever.py hook.
+        host.writeText(
+            "$generatedDir/core_version.h",
+            "#define ARDUINO_ESP8266_GIT_VER 0x00000000\n" +
+                "#define ARDUINO_ESP8266_GIT_DESC $CORE_VERSION\n" +
+                "#define ARDUINO_ESP8266_RELEASE_${CORE_VERSION.replace('.', '_')}\n" +
+                "#define ARDUINO_ESP8266_RELEASE \"${CORE_VERSION.replace('.', '_')}\"\n",
+        )
+    }
+
+    private fun defines(): List<String> = listOf(
+        "-D__ets__", "-DICACHE_FLASH", "-U__STRICT_ANSI__", "-D_GNU_SOURCE", "-DESP8266",
+        "-DNONOSDK22x_190703=1", "-DMMU_IRAM_SIZE=0x8000", "-DMMU_ICACHE_SIZE=0x8000",
+        "-DLWIP_OPEN_SRC", "-DTCP_MSS=536", "-DLWIP_FEATURES=1", "-DLWIP_IPV6=0",
+        "-DVTABLES_IN_FLASH",
+        "-DF_CPU=${board.build.fCpu}",
+        "-DARDUINO=${AvrRecipe.ARDUINO_VERSION}",
+        "-DARDUINO_${board.boardDefine}",
+        "-DARDUINO_ARCH_ESP8266",
+        "-DARDUINO_BOARD=\"${board.boardDefine}\"",
+        "-DARDUINO_BOARD_ID=\"${board.fqbn.substringAfterLast(':')}\"",
+        "-DFLASHMODE_${flashMode.uppercase()}",
+    )
+
+    private fun sdkIncludes(): List<String> = listOf(
+        "-I$sdk/include", "-I$sdk/lwip2/include", "-I$sdk/libc/xtensa-lx106-elf/include", "-I$generatedDir",
+    )
+
+    override fun compile(source: String, objectFile: String, includeDirs: List<String>, workDir: String): ToolInvocation {
+        val (tool, flags) = when (sourceKind(source)) {
+            "c" -> tc.tool("gcc") to listOf(
+                "-c", "-w", "-Werror=return-type", "-Os", "-g", "-free", "-fipa-pta", "-Wpointer-arith",
+                "-Wno-implicit-function-declaration", "-Wl,-EL", "-fno-inline-functions", "-nostdlib", "-mlongcalls",
+                "-mtext-section-literals", "-falign-functions=4", "-MMD", "-std=gnu17", "-ffunction-sections",
+                "-fdata-sections", "-fno-exceptions",
+            )
+            "S" -> tc.tool("gcc") to listOf("-c", "-g", "-x", "assembler-with-cpp", "-MMD", "-mlongcalls")
+            else -> tc.tool("g++") to listOf(
+                "-c", "-w", "-Werror=return-type", "-Os", "-g", "-free", "-fipa-pta", "-mlongcalls",
+                "-mtext-section-literals", "-fno-rtti", "-falign-functions=4", "-std=gnu++17", "-MMD",
+                "-ffunction-sections", "-fdata-sections", "-fno-exceptions",
+            )
+        }
+        val includes = sdkIncludes() + (listOf(coreSourceDir, variantDir) + includeDirs).map { "-I$it" }
+        return ToolInvocation(tool, flags + defines() + includes + listOf(source, "-o", objectFile), workDir, tc.env)
+    }
+
+    override fun archive(archive: String, objects: List<String>, workDir: String) =
+        ToolInvocation(tc.tool("ar"), listOf("cru", archive) + objects, workDir, tc.env)
+
+    /** platform.txt `recipe.hooks.linking.prelink.1`: preprocess the common linker script for this MMU setup. */
+    override fun prelink(buildDir: String): List<ToolInvocation> = listOf(
+        ToolInvocation(
+            tc.tool("gcc"),
+            listOf(
+                "-CC", "-E", "-P", "-DVTABLES_IN_FLASH", "-DMMU_IRAM_SIZE=0x8000", "-DMMU_ICACHE_SIZE=0x8000",
+                "$sdk/ld/eagle.app.v6.common.ld.h", "-o", "$buildDir/ld/local.eagle.app.v6.common.ld",
+            ),
+            buildDir,
+            tc.env,
+        ),
+    )
+
+    override fun link(objects: List<String>, coreArchive: String, elf: String, workDir: String) = ToolInvocation(
+        tc.tool("g++"),
+        listOf(
+            "-fno-exceptions", "-Wl,-Map", "-Wl,$workDir/sketch.map",
+            "-g", "-w", "-Os", "-nostdlib", "-Wl,--no-check-sections", "-u", "app_entry", "-Wl,-static",
+            "-L$sdk/lib", "-L$sdk/lib/NONOSDK22x_190703", "-L$workDir/ld", "-L$sdk/ld",
+            "-L$sdk/libc/xtensa-lx106-elf/lib",
+            "-T${layout.linkerScript}",
+            "-Wl,--gc-sections", "-Wl,-wrap,system_restart_local", "-Wl,-wrap,spi_flash_read",
+            "-o", elf, "-Wl,--start-group",
+        ) + objects + listOf(
+            coreArchive,
+            "-lhal", "-lphy", "-lpp", "-lnet80211", "-llwip2-536-feat", "-lwpa", "-lcrypto", "-lmain", "-lwps",
+            "-lbearssl", "-lespnow", "-lsmartconfig", "-lairkiss", "-lwpa2", "-lstdc++", "-lm", "-lc", "-lgcc",
+            "-Wl,--end-group", "-L$workDir",
+        ),
+        workDir,
+        tc.env,
+    )
+
+    override fun size(elf: String, workDir: String) = ToolInvocation(tc.tool("size"), listOf("-A", elf), workDir, tc.env)
+
+    override fun parseSize(output: String, packagedBytes: Long): MemoryUsage {
+        val sections = parseSizeA(output)
+        val ram = listOf(".data", ".rodata", ".bss").sumOf { sections[it] ?: 0L }
+        return MemoryUsage(packagedBytes, layout.maximumSketchSize, ram, board.memory.ram.toLong())
+    }
+
+    override suspend fun pack(host: BuildHost, elf: String, buildDir: String): FirmwareArtifact {
+        val appElf = host.readBytes(elf) ?: throw BuildFailure("package", "missing $elf")
+        val eboot = host.readBytes("${tc.coreDir}/bootloaders/eboot/eboot.elf")
+            ?: throw BuildFailure("package", "bootloaders/eboot/eboot.elf not found in the ESP8266 core")
+        val image = try {
+            Esp8266ImageBuilder(flashMode, flashFreq, layout.flashSize).build(eboot, appElf)
+        } catch (e: IllegalArgumentException) {
+            throw BuildFailure("package", "elf2bin: ${e.message}")
+        }
+        host.writeBytes("$buildDir/sketch.bin", image)
+        return FirmwareArtifact(
+            boardFqbn = board.fqbn,
+            fileName = "sketch.bin",
+            bytes = image,
+            protocol = UploadProtocol.ESP_SERIAL,
+            regions = listOf(FlashRegion(0x0, "app", image)),
+            uploadSpeed = board.upload.speed,
+        )
+    }
+
+    /** boards.txt `menu.eesz` entries: linker script + flash size + sketch limit. */
+    data class FlashLayout(val id: String, val flashSize: String, val linkerScript: String, val maximumSketchSize: Long) {
+        companion object {
+            private val all = listOf(
+                FlashLayout("1M", "1M", "eagle.flash.1m.ld", 1023984),
+                FlashLayout("1M64", "1M", "eagle.flash.1m64.ld", 958448),
+                FlashLayout("1M128", "1M", "eagle.flash.1m128.ld", 892912),
+                FlashLayout("1M256", "1M", "eagle.flash.1m256.ld", 761840),
+                FlashLayout("2M", "2M", "eagle.flash.2m.ld", 1044464),
+                FlashLayout("2M64", "2M", "eagle.flash.2m64.ld", 1044464),
+                FlashLayout("2M128", "2M", "eagle.flash.2m128.ld", 1044464),
+                FlashLayout("2M256", "2M", "eagle.flash.2m256.ld", 1044464),
+                FlashLayout("2M512", "2M", "eagle.flash.2m512.ld", 1044464),
+                FlashLayout("2M1M", "2M", "eagle.flash.2m1m.ld", 1044464),
+                FlashLayout("4M", "4M", "eagle.flash.4m.ld", 1044464),
+                FlashLayout("4M1M", "4M", "eagle.flash.4m1m.ld", 1044464),
+                FlashLayout("4M2M", "4M", "eagle.flash.4m2m.ld", 1044464),
+                FlashLayout("4M3M", "4M", "eagle.flash.4m3m.ld", 1044464),
+            ).associateBy { it.id }
+
+            fun of(id: String): FlashLayout = all[id] ?: throw BuildFailure("board", "unknown ESP8266 flash layout '$id'")
+        }
+    }
+
+    companion object {
+        const val CORE_VERSION = "3.1.2"
     }
 }
 

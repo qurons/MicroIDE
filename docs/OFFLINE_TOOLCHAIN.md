@@ -19,9 +19,8 @@ working as before.
 | `toolchain.json` manifest | `mobile/androidApp/src/main/assets/toolchains/<id>/toolchain.json` | read from assets |
 | Data package (headers, libc, libgcc, ld scripts, Arduino core, ESP-IDF libs) | `mobile/androidApp/src/main/assets/toolchains/<id>/package.zip` **or** downloaded (see §5) | extracted to `noBackupFilesDir/toolchains/<id>/` |
 
-`<id>` is `BoardPlatform.toolchainId`: `avr`, `esp32`, `esp32s3`, `esp32c3`
-(`esp8266` exists in the board list but its local recipe is not implemented yet;
-ESP8266 boards fall back to the cloud build).
+`<id>` is `BoardPlatform.toolchainId`: `avr`, `esp32`, `esp32s3`, `esp32c3`,
+`esp8266`.
 
 ### Why executables must be `lib*.so`
 
@@ -60,7 +59,8 @@ so the files are extracted to disk on install.
     "libexec/gcc/avr/7.3.0/collect2": "libavr_collect2.so"
   },
   "env": { "GCC_EXEC_PREFIX": "${ROOT}/lib/gcc/" },
-  "features": []
+  "features": [],
+  "packageSha256": "<sha-256 of package.zip, hex>"
 }
 ```
 
@@ -73,6 +73,11 @@ so the files are extracted to disk on install.
 * `sdk` (ESP32 only) is the precompiled ESP-IDF directory for that chip, i.e.
   the content of `esp32-arduino-libs/<mcu>` (`flags/`, `include/`, `lib/`,
   `ld/`, `bin/bootloader_*.elf|bin`, `qio_qspi/` …).
+* `packageSha256`: hash of `package.zip`. Required in practice when the
+  package is downloaded (§5): a download whose hash does not match is
+  deleted, and an already downloaded package that no longer matches (older
+  app version) is fetched again. Bundled assets are covered by the APK
+  signature and are not re-hashed.
 * `features`: add `"lto"` only if the gcc build can load `liblto_plugin`
   (see §3). Without it the AVR recipe compiles without `-flto`, which costs a
   few hundred bytes of flash but works with a fully static gcc.
@@ -100,6 +105,17 @@ Requirements for every executable:
 | `avr` | `avr` | Arduino's `avr-gcc 7.3.0-atmel3.6.1-arduino7` + `arduino:avr 1.8.6` core |
 | `esp32`, `esp32s3` | `xtensa-esp32-elf`, `xtensa-esp32s3-elf` | Espressif `crosstool-NG` release used by arduino-esp32 3.x (`esp-14.2.0_20241119` or whatever the pinned core uses) |
 | `esp32c3` | `riscv32-esp-elf` | same Espressif crosstool-NG release |
+| `esp8266` | `xtensa-lx106-elf` | `esp-quick-toolchain` gcc 10.3 used by `esp8266:esp8266 3.1.2` |
+
+For `esp8266` set `"core"` to the extracted `esp8266:esp8266` core and either
+leave `"sdk"` null (the recipe uses `<core>/tools/sdk`) or point it there. The
+core must contain `bootloaders/eboot/eboot.elf` and
+`tools/sdk/ld/eagle.app.v6.common.ld.h`; the image is built in Kotlin
+(`Esp8266Image.kt`, port of `elf2bin.py`) and flashed at 0x0, so no Python is
+needed. The recipe uses the core's defaults: NONOS SDK 2.2.x 190703, lwIP v2
+low memory, 32 KB IRAM / 32 KB cache, vtables in flash, and the flash layout
+`4M2M` (NodeMCU) or `1M64` (Generic module). A board option `eesz` selects another
+layout.
 
 Notes for the Xtensa toolchains: Espressif's current releases use
 *dynconfig* (`libxtensa-*.so` loaded at runtime for the chip). A static build
@@ -145,8 +161,9 @@ The app then downloads `<base>/<id>.zip` into
 time an offline build is started for that platform, or when
 `AndroidToolchainManager.download()` is called (e.g. from a Wi-Fi-only
 settings action). After that, builds work fully offline. Host the zips over
-HTTPS and publish a SHA-256 next to each one; checksum verification is a
-TODO in `AndroidToolchainManager.download()`.
+HTTPS. Each download is checked against `packageSha256` from the bundled manifest. Only `https://`
+URLs are accepted, and an interrupted download resumes with an HTTP `Range`
+request.
 
 ## 6. Verifying a package
 
@@ -161,7 +178,7 @@ TODO in `AndroidToolchainManager.download()`.
 ## 7. What is still missing
 
 * Real toolchain binaries and packages (this document).
-* ESP8266 local recipe (`esp8266` boards use the cloud build).
-* SHA-256 verification of downloaded packages.
+* The ESP8266 and ESP32 recipes follow `platform.txt` but have only been
+  checked against fakes. Verify them against a real toolchain build.
 * Hardware validation of the AVR (STK500v1/v2, AVR109) and esptool uploaders
   on real boards; they are tested against protocol-level fakes only.

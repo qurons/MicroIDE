@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
  * (headers, libc, ld scripts, the Arduino core) ships as a zip in `assets/toolchains/<id>/package.zip`
  * or is downloaded once into [downloadsDir] ("Option B: download on first launch").
  *
- * Layout per platform id (`avr`, `esp32`, `esp32s3`, `esp32c3`):
+ * Layout per platform id (`avr`, `esp32`, `esp32s3`, `esp32c3`, `esp8266`):
  * ```
  * assets/toolchains/<id>/toolchain.json      ← ToolchainManifest
  * assets/toolchains/<id>/package.zip         ← data files (optional if downloaded)
@@ -80,7 +80,7 @@ class AndroidToolchainManager(
                     onProgress("Installing ${platform.displayName} toolchain ${manifest.version} (one time)…")
                     root.deleteRecursively()
                     root.mkdirs()
-                    val zip = openPackage(id, onProgress) ?: return@withContext ToolchainResult.Missing(
+                    val zip = openPackage(id, manifest, onProgress) ?: return@withContext ToolchainResult.Missing(
                         platform,
                         "Toolchain data package for $id is neither bundled nor downloadable.",
                     )
@@ -116,23 +116,35 @@ class AndroidToolchainManager(
             ToolchainResult.Ready(toolchain)
         }
 
-    /** Downloads `package.zip` for [platform] ahead of time (e.g. from a settings screen on Wi-Fi). */
-    suspend fun download(platform: BoardPlatform, onProgress: (Long, Long) -> Unit = { _, _ -> }): Boolean =
+    /**
+     * Downloads `package.zip` for [platform] ahead of time (e.g. from a settings screen on Wi-Fi) or on first
+     * use. Only HTTPS URLs are accepted, an interrupted download resumes from the `.part` file, and the result
+     * is kept only when its SHA-256 matches the bundled manifest's `packageSha256`.
+     */
+    suspend fun download(platform: BoardPlatform, onProgress: (Long, Long) -> Unit = { _, _ -> }): DownloadResult =
         withContext(Dispatchers.IO) {
-            val url = downloadUrls[platform.toolchainId] ?: return@withContext false
+            val id = platform.toolchainId
+            val url = downloadUrls[id] ?: return@withContext DownloadResult.Failed("No download URL configured for $id")
+            if (!url.startsWith("https://")) return@withContext DownloadResult.Failed("Refusing non-HTTPS toolchain URL")
+            val manifest = manifestText(id)?.let { runCatching { ToolchainManifest.parse(it) }.getOrNull() }
+                ?: return@withContext DownloadResult.Failed("Toolchain manifest for $id is not bundled")
             downloadsDir.mkdirs()
-            val target = File(downloadsDir, "${platform.toolchainId}.zip")
-            val partial = File(downloadsDir, "${platform.toolchainId}.zip.part")
+            val target = File(downloadsDir, "$id.zip")
+            val partial = File(downloadsDir, "$id.zip.part")
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
-                if (connection.responseCode !in 200..299) return@withContext false
-                val total = connection.contentLengthLong
+                val already = if (partial.isFile) partial.length() else 0L
+                if (already > 0) connection.setRequestProperty("Range", "bytes=$already-")
+                val code = connection.responseCode
+                val resume = code == HttpURLConnection.HTTP_PARTIAL && already > 0
+                if (code !in 200..299) return@withContext DownloadResult.Failed("HTTP $code while downloading $id")
+                val total = connection.contentLengthLong.let { if (it > 0 && resume) it + already else it }
                 connection.inputStream.use { input ->
-                    partial.outputStream().use { output ->
+                    java.io.FileOutputStream(partial, resume).use { output ->
                         val buffer = ByteArray(64 * 1024)
-                        var read = 0L
+                        var read = if (resume) already else 0L
                         while (true) {
                             coroutineContext.ensureActive()
                             val n = input.read(buffer)
@@ -143,11 +155,27 @@ class AndroidToolchainManager(
                         }
                     }
                 }
-                partial.renameTo(target)
+                val actual = sha256Hex(partial)
+                if (!manifest.acceptsPackage(actual)) {
+                    partial.delete()
+                    return@withContext DownloadResult.Failed(
+                        "Checksum mismatch for $id package (expected ${manifest.packageSha256}, got $actual)",
+                    )
+                }
+                target.delete()
+                if (!partial.renameTo(target)) return@withContext DownloadResult.Failed("Could not store $id package")
+                DownloadResult.Ok(target.length())
+            } catch (e: IOException) {
+                DownloadResult.Failed("Download of $id failed: ${e.message} (it will resume next time)")
             } finally {
                 connection.disconnect()
             }
         }
+
+    sealed interface DownloadResult {
+        data class Ok(val bytes: Long) : DownloadResult
+        data class Failed(val message: String) : DownloadResult
+    }
 
     private fun isInstalled(id: String) = File(File(installRoot, id), STAMP).isFile
     private fun stamp(id: String) = File(File(installRoot, id), STAMP).takeIf { it.isFile }?.readText()?.trim()
@@ -158,15 +186,40 @@ class AndroidToolchainManager(
     private fun hasAsset(path: String): Boolean =
         runCatching { context.assets.open(path).close(); true }.getOrDefault(false)
 
-    private suspend fun openPackage(id: String, onProgress: (String) -> Unit): InputStream? {
+    private suspend fun openPackage(id: String, manifest: ToolchainManifest, onProgress: (String) -> Unit): InputStream? {
         runCatching { return context.assets.open("toolchains/$id/package.zip") }
         val downloaded = File(downloadsDir, "$id.zip")
+        if (downloaded.isFile && !manifest.acceptsPackage(sha256Hex(downloaded))) {
+            // Stale package from an older app version (or tampered with): fetch it again.
+            downloaded.delete()
+        }
         if (!downloaded.isFile && downloadUrls.containsKey(id)) {
             onProgress("Downloading $id toolchain package (first use only)…")
             val platform = BoardPlatform.entries.first { it.toolchainId == id }
-            download(platform) { read, total -> if (total > 0 && read % (4 shl 20) < 65536) onProgress("Downloaded ${read shr 20}/${total shr 20} MB") }
+            var lastMb = -1L
+            val result = download(platform) { read, total ->
+                val mb = read shr 20
+                if (mb != lastMb && mb % 4 == 0L) {
+                    lastMb = mb
+                    onProgress(if (total > 0) "Downloaded $mb/${total shr 20} MB" else "Downloaded $mb MB")
+                }
+            }
+            if (result is DownloadResult.Failed) onProgress(result.message)
         }
         return downloaded.takeIf { it.isFile }?.inputStream()
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun unzip(input: InputStream, root: File) {

@@ -48,6 +48,10 @@ class LocalBuildOrchestratorTest {
                 invocation.executable.endsWith("ar") -> { writeText(args[1], "!<arch>"); ExecResult(0, "") }
                 failCompileOf != null && args.any { it.endsWith(failCompileOf!!) } ->
                     ExecResult(1, "main.ino:4:3: error: 'foo' was not declared in this scope")
+                out != null && out.endsWith(".elf") -> {
+                    writeBytes(out, testElf(0x40100004, listOf(Triple(".irom0.text", 0x40201010L, ByteArray(64) { 1 }), Triple(".text", 0x40100000L, ByteArray(16) { 2 }))))
+                    ExecResult(0, "")
+                }
                 out != null -> { writeText(out, "obj"); ExecResult(0, "") }
                 else -> ExecResult(0, "")
             }
@@ -162,11 +166,38 @@ class LocalBuildOrchestratorTest {
     }
 
     @Test
-    fun unknownBoardAndEsp8266FailWithClearMessage() = runTest {
+    fun unknownBoardFailsWithClearMessage() = runTest {
         val (_, orchestrator) = setup()
         orchestrator.build(BuildRequest("vendor:arch:nope"))
         assertTrue((orchestrator.state.value as BuildWorkflowState.Failed).diagnostics.any { it.contains("not available for offline builds") })
+    }
+
+    @Test
+    fun esp8266BuildsSingleImageAtZero() = runTest {
+        val (host, orchestrator) = setup()
+        val core = "/tc/hardware/avr"
+        host.writeText("$core/cores/esp8266/core_esp8266_main.cpp", "")
+        host.writeText("$core/variants/nodemcu/pins_arduino.h", "")
+
         orchestrator.build(BuildRequest("esp8266:esp8266:nodemcuv2"))
-        assertTrue((orchestrator.state.value as BuildWorkflowState.Failed).diagnostics.any { it.contains("ESP8266") })
+        val failed = orchestrator.state.value as BuildWorkflowState.Failed
+        assertTrue(failed.diagnostics.any { it.contains("eboot.elf") })
+
+        host.writeBytes("$core/bootloaders/eboot/eboot.elf", testElf(0x4010F000, listOf(Triple(".text", 0x4010F000L, ByteArray(32)))))
+        host.invocations.clear()
+        orchestrator.build(BuildRequest("esp8266:esp8266:nodemcuv2"))
+        val artifact = (orchestrator.state.value as BuildWorkflowState.Succeeded).artifact!!
+        assertEquals(UploadProtocol.ESP_SERIAL, artifact.protocol)
+        assertEquals(listOf(0), artifact.regions.map { it.offset })
+        assertEquals(0xE9, artifact.bytes[0].toInt() and 0xFF)
+        assertEquals(0xE9, artifact.bytes[4096].toInt() and 0xFF)
+
+        val prelink = host.invocations.first { "-CC" in it.args }
+        assertTrue(prelink.args.last().endsWith("/ld/local.eagle.app.v6.common.ld"))
+        val link = host.invocations.first { it.args.any { a -> a.startsWith("-T") } }
+        assertTrue("-Teagle.flash.4m2m.ld" in link.args)
+        val compile = host.invocations.first { it.args.any { a -> a.endsWith("sketch.ino.cpp") } }
+        assertTrue("-DARDUINO_ARCH_ESP8266" in compile.args)
+        assertTrue("-DFLASHMODE_DIO" in compile.args)
     }
 }

@@ -96,7 +96,7 @@ class MicroIdeApplication : Application() {
     private fun toolchainDownloadUrls(): Map<String, String> {
         val base = BuildConfig.TOOLCHAIN_BASE_URL.trimEnd('/')
         if (base.isEmpty()) return emptyMap()
-        return listOf("avr", "esp32", "esp32s3", "esp32c3").associateWith { "$base/$it.zip" }
+        return listOf("avr", "esp32", "esp32s3", "esp32c3", "esp8266").associateWith { "$base/$it.zip" }
     }
 
     private fun packageVersion(): String =

@@ -194,7 +194,8 @@ object BoardDefinitions {
             platform = BoardPlatform.ESP8266,
             boardDefine = "ESP8266_GENERIC",
             build = BuildSpec(mcu = "esp8266", fCpu = "80000000L", core = "esp8266", variant = "generic"),
-            upload = UploadSpec(method = UploadMethod.ESPTOOL, maximumSize = 1044464, speed = 115200),
+            // Default `eesz=1M64`: 1 MB flash with 64 KB filesystem.
+            upload = UploadSpec(method = UploadMethod.ESPTOOL, maximumSize = 958448, speed = 115200),
             memory = MemorySpec(ram = 81920, flash = 1024 * 1024),
             usbIds = listOf(CP210X_VID to CP210X_PID, CH340_VID to CH340_PID),
         ),
