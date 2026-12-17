@@ -380,14 +380,11 @@ internal fun AccountContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(strings.languageTitle, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        strings.languageSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    strings.languageTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 ObsidianStatusPill(
                     label = language.shortLabel,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -435,14 +432,11 @@ internal fun AccountContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(strings.appearanceTitle, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        strings.appearanceSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    strings.appearanceTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 ObsidianStatusPill(
                     label = themeMode.name,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,

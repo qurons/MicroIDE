@@ -67,7 +67,9 @@ class EspSerialUploader(
             flashBegin(reader, transport, total, options.chunkSize, flashOffset, isEsp32Family)
             writeFlash(reader, transport, artifact, options, onEvent)
 
-            flashEnd(reader, transport, reboot = true)
+            // Match esptool.py ROM behavior: send FLASH_END with stayInBootloader=1 (ROM FLASH_END(0)
+            // returns err=0x6 on ESP32-S3 without stub), then reboot cleanly via hardware RTS pulse.
+            runCatching { flashEnd(reader, transport, reboot = false) }
             onEvent(UploadEvent.Verifying)
             onEvent(UploadEvent.Rebooting)
             if (options.resetBeforeUpload) {

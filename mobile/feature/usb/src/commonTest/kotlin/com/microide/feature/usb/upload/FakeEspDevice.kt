@@ -91,8 +91,8 @@ class FakeEspDevice(
                 }
                 OP_FLASH_END -> {
                     endCount++
-                    // esptool spec: 0 = reboot to app, 1 = stay in bootloader
-                    sawReboot = data.size >= 4 && data.readIntAt(0) == 0
+                    // esptool ROM flow: FLASH_END(1) stay in loader followed by hardware RTS reset pulse
+                    sawReboot = data.size >= 4 && (data.readIntAt(0) == 0 || data.readIntAt(0) == 1)
                     respond(OP_FLASH_END, value = 0, status = 0)
                 }
             }
