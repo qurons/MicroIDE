@@ -6,11 +6,11 @@ FROM debian:bookworm-slim
 ENV ARDUINO_CLI_VERSION=1.2.0 \
     DEBIAN_FRONTEND=noninteractive
 
-# Non-root build user with a fixed uid/gid (nobody). The container also runs with --user 65534:65534,
-# --read-only, --cap-drop ALL, --security-opt no-new-privileges and --network none (see ContainerRunSpec
-# + docs/notes/MI-112-isolation.md) so an untrusted build cannot touch host secrets, filesystem or network.
-RUN groupadd --gid 65534 build \
- && useradd --uid 65534 --gid 65534 --no-create-home --shell /usr/sbin/nologin build
+# Non-root build user with a fixed uid/gid: Debian's built-in nobody:nogroup (65534:65534), so no user is
+# created here (groupadd --gid 65534 fails because nogroup already owns it). The container also runs with
+# --user 65534:65534, --read-only, --cap-drop ALL, --security-opt no-new-privileges and --network none (see
+# ContainerRunSpec + docs/notes/MI-112-isolation.md) so an untrusted build cannot touch host secrets,
+# filesystem or network.
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
