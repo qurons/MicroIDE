@@ -94,7 +94,7 @@ jobs:
       - name: Build worker container image
         run: docker build -t microide-build-worker:ci-${{ github.sha }} build-worker
       - name: Scan worker container image for Critical/High CVEs (MI-152 WKR-SEC-01)
-        uses: aquasecurity/trivy-action@v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: microide-build-worker:ci-${{ github.sha }}
           severity: CRITICAL,HIGH
