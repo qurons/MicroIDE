@@ -9,12 +9,21 @@ import com.microide.feature.usb.upload.FirmwareArtifact
 sealed interface BuildWorkflowState {
     data object Idle : BuildWorkflowState
     data object Submitting : BuildWorkflowState
-    data class Running(val buildId: String, val logs: List<String>) : BuildWorkflowState
+    data class Running(
+        val buildId: String,
+        val logs: List<String>,
+        /** Offline build stage label (Preprocess, Compile, Link, …) and 0..100 progress; null for cloud builds. */
+        val stage: String? = null,
+        val percent: Int? = null,
+    ) : BuildWorkflowState
     data class Succeeded(
         val buildId: String,
         val artifactSize: Int,
         val uploadPlan: String,
         val artifact: FirmwareArtifact? = null,
+        /** Human-readable flash/RAM usage line (offline builds). */
+        val memorySummary: String? = null,
+        val logs: List<String> = emptyList(),
     ) : BuildWorkflowState
     data class Failed(val buildId: String, val diagnostics: List<String>) : BuildWorkflowState
     data class Cancelled(val buildId: String) : BuildWorkflowState

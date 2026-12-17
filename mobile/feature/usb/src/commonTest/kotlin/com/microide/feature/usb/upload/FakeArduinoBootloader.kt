@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * Test double for the ATmega16U2 Arduino bootloader (MI-125). Parses each STK500 v1 command, validates the
- * page CRC the uploader computed, and replies with the expected `STK_INSYNC` + status bytes so the full
- * page-flashing sequence runs without hardware. `failSync` / `failPageStatus` exercise the error paths.
+ * Test double for Optiboot (STK500 v1, avrdude `arduino` protocol). Parses every `<cmd …> 0x20` packet,
+ * keeps an emulated flash so the test can compare what was programmed, answers READ_PAGE for verify and
+ * replies `INSYNC OK`. `failSync` / `failPageStatus` exercise the error paths.
  */
 class FakeArduinoBootloader(
     private val failSync: Boolean = false,
@@ -25,71 +25,61 @@ class FakeArduinoBootloader(
     override suspend fun open(settings: SerialSettings): AppResult<Unit> = AppResult.success(Unit)
     override suspend fun close() = Unit
 
+    val flash = ByteArray(32 * 1024) { 0xFF.toByte() }
     var syncCount = 0
         private set
     var loadAddressCount = 0
         private set
-    var pageLoadCount = 0
-        private set
-    var pageEraseCount = 0
-        private set
     var pageWriteCount = 0
         private set
-    var leaveBootCount = 0
+    var pageReadCount = 0
+        private set
+    var leaveCount = 0
         private set
     var totalPageBytes = 0
         private set
-    var lastCrcValid = true
-        private set
+
+    private var wordAddress = 0
 
     override suspend fun write(bytes: ByteArray): AppResult<Unit> {
-        if (bytes.isEmpty()) return AppResult.success(Unit)
-        when (bytes[0].toInt() and 0xFF) {
-            CM_GET_SYNC -> {
+        if (bytes.isEmpty() || bytes.last() != Stk500Uploader.CRC_EOP) return AppResult.success(Unit)
+        when (bytes[0]) {
+            Stk500Uploader.STK_GET_SYNC -> {
                 syncCount++
-                if (!failSync) reply(STK_OK)
+                if (!failSync) ok()
             }
-            CM_LOAD_ADDRESS -> {
+            Stk500Uploader.STK_ENTER_PROGMODE -> ok()
+            Stk500Uploader.STK_LOAD_ADDRESS -> {
                 loadAddressCount++
-                reply(STK_OK)
+                wordAddress = (bytes[1].toInt() and 0xFF) or ((bytes[2].toInt() and 0xFF) shl 8)
+                ok()
             }
-            CM_LOAD_PAGE -> {
-                pageLoadCount++
+            Stk500Uploader.STK_PROG_PAGE -> {
                 val size = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
-                val data = bytes.copyOfRange(3, 3 + size)
-                val crc = ((bytes[3 + size].toInt() and 0xFF) shl 8) or (bytes[4 + size].toInt() and 0xFF)
-                totalPageBytes += size
-                lastCrcValid = crc == crc16(data)
-                reply(if (failPageStatus != 0) failPageStatus else STK_OK)
-            }
-            CM_PAGE_ERASE -> {
-                pageEraseCount++
-                reply(STK_OK)
-            }
-            CM_PAGE_WRITE -> {
+                bytes.copyInto(flash, wordAddress * 2, 4, 4 + size)
                 pageWriteCount++
-                reply(STK_OK)
+                totalPageBytes += size
+                if (failPageStatus != 0) {
+                    _incoming.tryEmit(byteArrayOf(0x14, failPageStatus.toByte()))
+                } else {
+                    ok()
+                }
             }
-            CM_LEAVE_BOOT -> {
-                leaveBootCount++
-                reply(STK_OK)
+            Stk500Uploader.STK_READ_PAGE -> {
+                val size = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
+                pageReadCount++
+                val start = wordAddress * 2
+                _incoming.tryEmit(byteArrayOf(0x14) + flash.copyOfRange(start, start + size) + byteArrayOf(0x10))
+            }
+            Stk500Uploader.STK_LEAVE_PROGMODE -> {
+                leaveCount++
+                ok()
             }
         }
         return AppResult.success(Unit)
     }
 
-    private fun reply(status: Int) {
-        _incoming.tryEmit(byteArrayOf(STK_INSYNC.toByte(), status.toByte()))
-    }
-
-    private companion object {
-        const val CM_GET_SYNC = 0x30
-        const val CM_LOAD_ADDRESS = 0x46
-        const val CM_PAGE_ERASE = 0x47
-        const val CM_PAGE_WRITE = 0x48
-        const val CM_LOAD_PAGE = 0x64
-        const val CM_LEAVE_BOOT = 0x55
-        const val STK_INSYNC = 0x14
-        const val STK_OK = 0x10
+    private fun ok() {
+        _incoming.tryEmit(byteArrayOf(0x14, 0x10))
     }
 }

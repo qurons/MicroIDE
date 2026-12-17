@@ -33,6 +33,16 @@ class EditorFileBinding(
         dirty = false
     }
 
+    /**
+     * Shows an unsaved [draft] (kept while the user visited another tab) on top of the saved baseline that
+     * [open] loaded, so the tab comes back exactly as it was left and is still marked dirty.
+     */
+    fun restoreDraft(draft: String) {
+        if (released) return
+        controller.setDocument(EditorDocument(path.pathString, draft))
+        dirty = draft != savedContent
+    }
+
     /** Called when the editor text changes; recomputes the dirty flag. */
     fun onEditorChanged() {
         if (released) return

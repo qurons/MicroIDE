@@ -6,6 +6,8 @@ import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
 import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.Stk500v2Uploader
+import com.microide.feature.usb.upload.Avr109Uploader
 import com.microide.feature.usb.upload.UploaderRegistry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,13 +24,24 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class BuildWorkflow(
     private val api: BuildApi,
-    private val registry: UploaderRegistry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader())),
+    private val registry: UploaderRegistry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader(), Stk500v2Uploader(), Avr109Uploader())),
     private val delay: suspend (Long) -> Unit = ::delay,
     private val pollMs: Long = 500,
     private val maxPolls: Int = 240,
-) {
+) : BuildEngine {
     private val _state = MutableStateFlow<BuildWorkflowState>(BuildWorkflowState.Idle)
-    val state: StateFlow<BuildWorkflowState> = _state.asStateFlow()
+    override val state: StateFlow<BuildWorkflowState> = _state.asStateFlow()
+
+    override val isOffline: Boolean = false
+
+    override suspend fun build(request: BuildRequest) {
+        start(
+            boardFqbn = request.boardFqbn,
+            sourceRef = "project/sketch.ino",
+            idempotencyKey = "mobile-${request.boardFqbn}-${com.microide.core.common.time.EpochClock.System.nowMillis()}",
+            lockedDependencies = request.lockedDependencies,
+        )
+    }
 
     private var currentId: String? = null
 
@@ -81,7 +94,7 @@ class BuildWorkflow(
         }
     }
 
-    suspend fun cancel() {
+    override suspend fun cancel() {
         val id = currentId ?: return
         try {
             api.cancel(id)

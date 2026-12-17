@@ -38,6 +38,7 @@ import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
 import com.microide.feature.usb.UsbActionIcons
+import com.microide.feature.usb.UsbDeviceSource
 import com.microide.feature.usb.UsbDiscoveryState
 import com.microide.feature.usb.catalog.BoardIdentifier
 import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
@@ -58,8 +59,10 @@ fun UsbLabScreen(
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onConnectSerial: ((UsbDeviceDescriptor) -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
+    /** App-wide source (UsbConnectionHub) so every screen sees the same devices; null = screen-scoped source. */
+    sharedSource: UsbDeviceSource? = null,
 ) {
-    val source = rememberUsbDeviceSource()
+    val source = sharedSource ?: rememberUsbDeviceSource()
     val devices by source.devices.collectAsState(initial = emptyList())
     val events = remember { mutableStateListOf<UsbEvent>() }
     LaunchedEffect(source) {

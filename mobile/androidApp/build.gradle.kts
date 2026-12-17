@@ -8,6 +8,10 @@ plugins {
 val backendBaseUrl = providers.gradleProperty("backendBaseUrl")
     .getOrElse("https://microide.mosin.uz/api/v1")
 
+// Offline build: optional base URL for first-launch download of toolchain data packages (<base>/<id>.zip).
+// Empty = only toolchains bundled in assets/toolchains are used.
+val toolchainBaseUrl = providers.gradleProperty("toolchainBaseUrl").getOrElse("")
+
 android {
     namespace = "com.microide.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -19,6 +23,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
+        buildConfigField("String", "TOOLCHAIN_BASE_URL", "\"$toolchainBaseUrl\"")
     }
 
     buildFeatures {
@@ -80,6 +85,14 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Toolchain executables ship as lib*.so and must be extracted to nativeLibraryDir to be exec()-able
+        // (Android 10+ W^X: files written to app data cannot be executed).
+        jniLibs.useLegacyPackaging = true
+    }
+
+    androidResources {
+        // Toolchain data packages are already compressed zips.
+        noCompress += "zip"
     }
 }
 
@@ -87,7 +100,8 @@ dependencies {
     implementation(projects.shared)
     implementation(projects.core.db) // MI-042f: platform SQLDelight DriverFactory injected into AppGraph
     implementation(projects.feature.files) // MI-021: Android app-private AtomicDiskProjectFileStore
-    implementation(projects.feature.usb) // MI-121: Android CdcAcmSerialTransport for real USB boards
+    implementation(projects.feature.usb) // MI-121: Android USB serial transports for real USB boards
+    implementation(projects.feature.buildflow) // Offline build: LocalBuildOrchestrator + AndroidToolchainManager
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
 

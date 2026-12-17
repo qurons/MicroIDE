@@ -18,7 +18,7 @@ class UploaderRegistry(private val uploaders: List<FirmwareUploader>) {
     }
 
     fun resolve(artifact: FirmwareArtifact): Resolution {
-        val protocol = UploadProtocol.fromFqbn(artifact.boardFqbn)
+        val protocol = artifact.protocol ?: UploadProtocol.fromFqbn(artifact.boardFqbn)
             ?: return Resolution.UnsupportedProtocol(artifact.boardFqbn)
         val uploader = uploaders.firstOrNull { it.protocol == protocol && it.supports(artifact) }
             ?: return Resolution.NoUploaderForProtocol(protocol)
