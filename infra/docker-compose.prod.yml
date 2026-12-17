@@ -144,11 +144,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 256
     deploy:
       resources:
         limits:
           memory: ${BACKEND_MEMORY_LIMIT:-2560M}
+          pids: 256
     networks:
       - microide_internal
 
