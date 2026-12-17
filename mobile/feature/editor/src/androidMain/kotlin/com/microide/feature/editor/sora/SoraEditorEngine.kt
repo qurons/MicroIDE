@@ -36,10 +36,20 @@ object SoraEditorEngine : EditorEngine {
                     isLineNumberEnabled = true
                     setPinLineNumber(true)
                     isWordwrap = false
+                    tag = sora
                     sora.attach(this)
                 }
             },
+            update = { view ->
+                val previous = view.tag as? SoraEditorController
+                if (previous !== sora) {
+                    previous?.detach(view)
+                    view.tag = sora
+                    sora.attach(view)
+                }
+            },
             onRelease = { view ->
+                (view.tag as? SoraEditorController)?.detach(view)
                 sora.detach(view)
                 view.release()
             },

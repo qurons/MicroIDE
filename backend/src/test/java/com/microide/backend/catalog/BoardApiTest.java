@@ -31,13 +31,13 @@ class BoardApiTest {
     void listsBoards() throws Exception {
         mvc.perform(get("/api/v1/boards"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(2))
-                .andExpect(jsonPath("$.items.length()").value(2));
+                .andExpect(jsonPath("$.totalElements").value(18))
+                .andExpect(jsonPath("$.items.length()").value(18));
     }
 
     @Test
     void searchFilters() throws Exception {
-        mvc.perform(get("/api/v1/boards").param("q", "esp32"))
+        mvc.perform(get("/api/v1/boards").param("q", "esp32s3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].fqbn").value("esp32:esp32:esp32s3"));
@@ -45,13 +45,13 @@ class BoardApiTest {
 
     @Test
     void paginationPagesThrough() throws Exception {
-        mvc.perform(get("/api/v1/boards").param("size", "1").param("page", "0"))
+        mvc.perform(get("/api/v1/boards").param("size", "5").param("page", "0"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(1))
-                .andExpect(jsonPath("$.totalPages").value(2));
-        mvc.perform(get("/api/v1/boards").param("size", "1").param("page", "1"))
+                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.totalPages").value(4));
+        mvc.perform(get("/api/v1/boards").param("size", "5").param("page", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(1));
+                .andExpect(jsonPath("$.items.length()").value(5));
     }
 
     @Test

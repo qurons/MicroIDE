@@ -2,7 +2,7 @@ package com.microide.feature.build.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,18 +50,30 @@ import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
+import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.BuildLockedDependency
+import com.microide.feature.build.offline.OfflineBuildOrchestrator
+import com.microide.feature.build.offline.OfflineBuildResult
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.build.workflow.BuildWorkflowState
+import com.microide.feature.catalog.BoardDefinitions
+import com.microide.feature.catalog.BoardSpec
+import com.microide.feature.files.FileNode
+import com.microide.feature.files.FileResult
+import com.microide.feature.files.ProjectFileStore
+import com.microide.feature.usb.model.UsbDeviceDescriptor
 import com.microide.feature.usb.upload.FirmwareArtifact
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Obsidian Studio Cloud Build & Flash Pipeline screen (MI-118):
- * Board selector pills, 4-step visual build pipeline, dark SSE log console well,
- * artifact metadata & upload plan card.
+ * Obsidian Studio Dual-Mode Build & Flash Pipeline screen (MI-118 / Tasks 1, 2 & 4):
+ * - 18-board grouped selector (13 Arduino AVR + 3 ESP32 + 2 ESP8266)
+ * - Cloud Build (live arduino-cli) + Offline Local Build orchestrator toggle
+ * - Live USB device awareness + multi-chipset flash + ESP32-S3 Native USB guidance
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,19 +81,57 @@ fun BuildScreen(
     workflow: BuildWorkflow,
     onBack: () -> Unit,
     lockedDependencies: List<BuildLockedDependency> = emptyList(),
+    selectedBoardId: String = "esp32:esp32:esp32s3",
+    onSelectBoardId: (String) -> Unit = {},
     selectedDeviceLabel: String? = null,
+    connectedUsbDevice: UsbDeviceDescriptor? = null,
+    offlineOrchestrator: OfflineBuildOrchestrator? = null,
+    fileStore: ProjectFileStore? = null,
+    onRefreshAuth: (suspend () -> Boolean)? = null,
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scope = rememberCoroutineScope()
-    val state by workflow.state.collectAsState()
-    var board by remember { mutableStateOf(BOARDS.first()) }
+    val cloudState by workflow.state.collectAsState()
+    var boardSpec by remember(selectedBoardId) {
+        mutableStateOf(BoardDefinitions.findById(selectedBoardId) ?: BoardDefinitions.boards.first { it.id == "esp32:esp32:esp32s3" })
+    }
+    var boardMenuExpanded by remember { mutableStateOf(false) }
+    var useOfflineMode by remember { mutableStateOf(false) }
+    var offlineRunning by remember { mutableStateOf(false) }
+    var offlineLogs by remember { mutableStateOf<List<String>>(emptyList()) }
+    var offlineResult by remember { mutableStateOf<OfflineBuildResult?>(null) }
+
     var flashing by remember { mutableStateOf(false) }
     var flashStatus by remember { mutableStateOf<String?>(null) }
-    val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
+    var flashErrorCode by remember { mutableStateOf<String?>(null) }
 
-    val (badgeText, badgeBg, badgeFg) = when (state) {
+    val effectiveState: BuildWorkflowState = if (!useOfflineMode) {
+        cloudState
+    } else {
+        when {
+            offlineRunning -> BuildWorkflowState.Running("offline-${boardSpec.boardId}", offlineLogs)
+            offlineResult is OfflineBuildResult.Success -> {
+                val ok = offlineResult as OfflineBuildResult.Success
+                BuildWorkflowState.Succeeded(
+                    buildId = "offline-${boardSpec.boardId}",
+                    artifactSize = ok.artifact.sizeBytes,
+                    uploadPlan = "Offline ${ok.format.name} · Flash ${ok.memoryUsage.flashPercent}% · RAM ${ok.memoryUsage.ramPercent}%",
+                    artifact = ok.artifact,
+                )
+            }
+            offlineResult is OfflineBuildResult.Error -> {
+                val err = offlineResult as OfflineBuildResult.Error
+                BuildWorkflowState.Failed("offline-${boardSpec.boardId}", err.logs)
+            }
+            else -> BuildWorkflowState.Idle
+        }
+    }
+
+    val busy = effectiveState is BuildWorkflowState.Submitting || effectiveState is BuildWorkflowState.Running
+
+    val (badgeText, badgeBg, badgeFg) = when (effectiveState) {
         BuildWorkflowState.Idle -> Triple("READY", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
         BuildWorkflowState.Submitting, is BuildWorkflowState.Running -> Triple("BUILDING", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
         is BuildWorkflowState.Succeeded -> Triple("SUCCEEDED", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary)
@@ -94,7 +148,7 @@ fun BuildScreen(
                     Column {
                         Text(strings.cloudBuildTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            strings.cloudBuildSubtitle,
+                            if (useOfflineMode) "Offline Local · ${BoardDefinitions.boards.size} boards" else "${strings.cloudBuildSubtitle} · ${BoardDefinitions.boards.size} boards",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,33 +179,113 @@ fun BuildScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = bottomPadding.calculateBottomPadding() + 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Board Target Pills
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 1. Build Engine Mode Switcher (Cloud vs Offline Local)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                BOARDS.forEach { b ->
-                    val selected = b == board
-                    val label = if (b.contains("esp32s3")) "ESP32-S3" else "Arduino Uno R3"
-                    Surface(
-                        onClick = { board = b },
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                        shape = CircleShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(false to "Cloud Build", true to "Offline Local").forEach { (offline, label) ->
+                        val active = useOfflineMode == offline
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable(enabled = !busy) { useOfflineMode = offline }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Grouped 18-Board Selector (Arduino AVR 13 + ESP32 3 + ESP8266 2)
+            ExposedDropdownMenuBox(
+                expanded = boardMenuExpanded,
+                onExpandedChange = { if (!busy) boardMenuExpanded = it },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = "${boardSpec.name} (${boardSpec.build.mcu} · ${boardSpec.flashDisplay})",
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text("Target Board (${BoardDefinitions.boards.size} supported)") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = boardMenuExpanded) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = boardMenuExpanded,
+                    onDismissRequest = { boardMenuExpanded = false },
+                ) {
+                    BoardDefinitions.groupedByPlatform().forEach { (platform, platformBoards) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "${platform.displayName.uppercase()} (${platformBoards.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            enabled = false,
+                            onClick = {},
                         )
+                        platformBoards.forEach { candidate ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                candidate.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (candidate.id == boardSpec.id) FontWeight.Bold else FontWeight.Normal,
+                                            )
+                                            Text(
+                                                "${candidate.build.mcu} · ${candidate.upload.protocol} · ${candidate.upload.speed}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Text(
+                                            candidate.flashDisplay,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = if (candidate.id == boardSpec.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    boardSpec = candidate
+                                    onSelectBoardId(candidate.id)
+                                    boardMenuExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -174,23 +308,35 @@ fun BuildScreen(
                 }
             }
 
-            // 4-Step Pipeline Stepper Card
+            // 3. 4-Step Pipeline Stepper Card + Flash Trigger
             PipelineStepperCard(
-                state = state,
+                state = effectiveState,
                 strings = strings,
-                selectedDeviceLabel = selectedDeviceLabel,
+                selectedDeviceLabel = selectedDeviceLabel ?: connectedUsbDevice?.displayLabel(),
                 flashing = flashing,
                 flashStatus = flashStatus,
                 onFlash = if (onFlashFirmware != null) {
                     { artifact ->
                         if (!flashing) {
                             flashing = true
+                            flashErrorCode = null
                             flashStatus = "Connecting USB…"
                             scope.launch {
                                 val res = onFlashFirmware(artifact) { stage -> flashStatus = stage }
-                                flashStatus = when (res) {
-                                    is AppResult.Success -> "✓ ${res.value}"
-                                    is AppResult.Failure -> "Flash failed: ${res.error.code}"
+                                when (res) {
+                                    is AppResult.Success -> {
+                                        flashStatus = "✓ ${res.value}"
+                                        flashErrorCode = null
+                                    }
+                                    is AppResult.Failure -> {
+                                        flashErrorCode = res.error.code
+                                        val detail = (res.error as? AppError.Device)?.detail
+                                        flashStatus = if (!detail.isNullOrBlank()) {
+                                            "Flash failed: $detail"
+                                        } else {
+                                            "Flash failed: ${res.error.code}"
+                                        }
+                                    }
                                 }
                                 flashing = false
                             }
@@ -201,17 +347,41 @@ fun BuildScreen(
                 },
             )
 
-            // Dark Terminal Log Console Well (always dark for high-contrast compiler logs)
+            // 4. Actionable ESP32-S3 Native USB Guidance Card (Task 4)
+            if (flashErrorCode != null && connectedUsbDevice?.id?.vendorId == 0x303A && connectedUsbDevice.id.productId == 0x1001) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "ESP32-S3 Native USB (303A:1001) detected",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Text(
+                            "1. Switch cable to the COM port (CP2102/CH340 UART bridge), OR\n" +
+                                "2. Hold BOOT → press RST → release BOOT to enter Download Mode, then tap Flash again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+
+            // 5. Dark Terminal Log Console Well
             Surface(
                 color = Color(0xFF090C11),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                ConsoleContent(state = state, strings = strings)
+                ConsoleContent(state = effectiveState, strings = strings)
             }
 
-            // Primary Action Row
+            // 6. Primary Action Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -224,16 +394,50 @@ fun BuildScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     onClick = {
-                        scope.launch {
-                            val key = "mobile-$board-${EpochClock.System.nowMillis()}"
-                            workflow.start(board, "project/sketch.ino", key, lockedDependencies)
+                        if (useOfflineMode) {
+                            scope.launch {
+                                offlineRunning = true
+                                offlineResult = null
+                                offlineLogs = listOf("[offline] Starting local build for ${boardSpec.name}…")
+                                val orch = offlineOrchestrator
+                                if (orch == null) {
+                                    offlineResult = OfflineBuildResult.Error(
+                                        stage = "toolchain",
+                                        message = "Offline toolchain runner unavailable on this platform.",
+                                        logs = listOf("[offline] Toolchain runner not configured on this platform. Use Cloud Build."),
+                                        missingToolchain = true,
+                                    )
+                                } else {
+                                    val files = readWorkspaceSources(fileStore)
+                                    val result = withContext(Dispatchers.Default) {
+                                        orch.build(boardSpec.id, files) { progress ->
+                                            offlineLogs = offlineLogs + "[${progress.stage.label}] ${progress.percent}% — ${progress.message}"
+                                        }
+                                    }
+                                    offlineResult = result
+                                }
+                                offlineRunning = false
+                            }
+                        } else {
+                            scope.launch {
+                                onRefreshAuth?.invoke()
+                                val key = "mobile-${boardSpec.id}-${EpochClock.System.nowMillis()}"
+                                workflow.start(boardSpec.compileFqbn, "project/sketch.ino", key, lockedDependencies)
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) {
-                    Text(if (busy) strings.compilingFirmware else strings.startCloudBuild, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        when {
+                            busy -> strings.compilingFirmware
+                            useOfflineMode -> "Build Offline (${boardSpec.platform.outputFormat.uppercase()})"
+                            else -> strings.startCloudBuild
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
-                if (busy) {
+                if (busy && !useOfflineMode) {
                     OutlinedButton(
                         onClick = { scope.launch { workflow.cancel() } },
                         shape = RoundedCornerShape(12.dp),
@@ -245,6 +449,29 @@ fun BuildScreen(
             }
         }
     }
+}
+
+private fun readWorkspaceSources(store: ProjectFileStore?): Map<String, String> {
+    if (store == null) {
+        return mapOf(
+            "src/main.ino" to "void setup() { pinMode(13, OUTPUT); }\nvoid loop() { digitalWrite(13, HIGH); delay(500); }\n",
+        )
+    }
+    val out = linkedMapOf<String, String>()
+    fun walk(nodes: List<FileNode>) {
+        nodes.forEach { node ->
+            if (node.isDirectory) {
+                walk(node.children)
+            } else {
+                val path = node.path.pathString
+                if (path.endsWith(".ino") || path.endsWith(".h") || path.endsWith(".hpp") || path.endsWith(".cpp") || path.endsWith(".c")) {
+                    (store.read(node.path) as? FileResult.Ok)?.let { out[path] = it.value }
+                }
+            }
+        }
+    }
+    (store.tree() as? FileResult.Ok)?.let { walk(it.value) }
+    return out
 }
 
 @Composable
@@ -409,7 +636,7 @@ private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
         ) {
             item {
                 Text(
-                    "[build:${state.buildId}] streaming SSE logs…",
+                    "[build:${state.buildId}] streaming logs…",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = Color(0xFF38BDF8),
@@ -448,7 +675,7 @@ private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
         ) {
             item {
                 Text(
-                    "[error] Compilation failed",
+                    "[error] Build failed",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = Color(0xFFFB7185),
@@ -481,5 +708,3 @@ private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
         }
     }
 }
-
-private val BOARDS = listOf("esp32:esp32:esp32s3", "arduino:avr:uno")

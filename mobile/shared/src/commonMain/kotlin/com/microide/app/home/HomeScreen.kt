@@ -54,9 +54,12 @@ import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
 import com.microide.core.common.profile.UserProfile
+import com.microide.feature.catalog.BoardDefinitions
 import com.microide.feature.project.Project
 import com.microide.feature.project.ProjectTemplate
 import com.microide.feature.project.ProjectTemplates
+import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
+import com.microide.feature.usb.model.UsbDeviceDescriptor
 
 /**
  * Obsidian Studio Home Dashboard (Dark & Light, UZ / RU / EN):
@@ -66,6 +69,7 @@ import com.microide.feature.project.ProjectTemplates
 @Composable
 fun HomeScreen(
     activeBoardFqbn: String = "esp32:esp32:esp32s3",
+    connectedUsbDevice: UsbDeviceDescriptor? = null,
     recentProjects: List<Project> = emptyList(),
     userProfile: UserProfile = UserProfile(),
     language: AppLanguage = AppLanguage.UZ,
@@ -80,14 +84,20 @@ fun HomeScreen(
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val spacing = MicroIdeTheme.spacing
-    val boardTitle = when {
-        activeBoardFqbn.contains("esp32s3", ignoreCase = true) -> "ESP32-S3 DevKitC-1"
-        activeBoardFqbn.contains("uno", ignoreCase = true) -> "Arduino Uno R3"
-        else -> activeBoardFqbn.substringAfterLast(':')
-    }
+    val boardSpec = BoardDefinitions.findById(activeBoardFqbn)
+    val boardTitle = boardSpec?.name ?: activeBoardFqbn.substringAfterLast(':')
     val boardMeta = when {
-        activeBoardFqbn.contains("esp32", ignoreCase = true) -> "CDC-ACM · 303A:1001 · 115200"
-        else -> "STK500v1 · 2341:0043 · 115200"
+        connectedUsbDevice != null -> {
+            val chip = UsbSerialChipsetCatalog.identify(connectedUsbDevice).kind.name
+            "$chip · ${connectedUsbDevice.id.format()} · ${boardSpec?.upload?.speed ?: 115200}"
+        }
+        boardSpec != null -> "${boardSpec.build.mcu} · ${boardSpec.flashDisplay} · USB not connected"
+        else -> "USB not connected"
+    }
+    val usbBadgeLabel = when {
+        connectedUsbDevice == null -> "NO USB"
+        connectedUsbDevice.hasPermission -> strings.readyBadge
+        else -> "GRANT USB"
     }
     val avatarColor = AvatarPalette[userProfile.avatarColorIndex.coerceIn(AvatarPalette.indices)]
 
@@ -252,7 +262,24 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        ObsidianStatusPill(label = strings.readyBadge)
+                        ObsidianStatusPill(
+                            label = usbBadgeLabel,
+                            containerColor = when {
+                                connectedUsbDevice?.hasPermission == true -> MaterialTheme.colorScheme.secondaryContainer
+                                connectedUsbDevice != null -> MaterialTheme.colorScheme.tertiaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = when {
+                                connectedUsbDevice?.hasPermission == true -> MaterialTheme.colorScheme.onSecondaryContainer
+                                connectedUsbDevice != null -> MaterialTheme.colorScheme.onTertiaryContainer
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            dotColor = when {
+                                connectedUsbDevice?.hasPermission == true -> MaterialTheme.colorScheme.secondary
+                                connectedUsbDevice != null -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.outline
+                            },
+                        )
                     }
 
                     Row(

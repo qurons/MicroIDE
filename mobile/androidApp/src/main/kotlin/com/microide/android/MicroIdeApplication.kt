@@ -11,9 +11,11 @@ import com.microide.core.common.logging.platformLogSink
 import com.microide.core.db.AndroidPreferences
 import com.microide.core.db.DriverFactory
 import com.microide.core.db.newDatabase
+import com.microide.feature.build.offline.AndroidToolchainRunner
 import com.microide.feature.files.AtomicDiskProjectFileStore
 import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
+import com.microide.feature.usb.AndroidUsbDeviceSource
 import com.microide.feature.usb.serial.CdcAcmSerialTransport
 import java.io.File
 
@@ -44,6 +46,7 @@ class MicroIdeApplication : Application() {
                 )
             }
         }
+        val usbSource = AndroidUsbDeviceSource(applicationContext).also { it.start() }
         AppGraph(
             logger = logger,
             database = newDatabase(DriverFactory(applicationContext)),
@@ -52,6 +55,8 @@ class MicroIdeApplication : Application() {
             fileStoreOverride = diskStore,
             preferences = AndroidPreferences(applicationContext),
             serialTransportFactory = { deviceName -> CdcAcmSerialTransport(applicationContext, deviceName) },
+            usbDeviceSource = usbSource,
+            toolchainRunner = AndroidToolchainRunner(applicationContext),
         ).also {
             it.seedOfflineCatalogIfEmpty()
             it.seedDefaultProjectIfEmpty()

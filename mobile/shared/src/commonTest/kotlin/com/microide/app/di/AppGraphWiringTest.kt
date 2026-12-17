@@ -35,7 +35,7 @@ class AppGraphWiringTest {
         assertIs<AppResult.Success<CatalogOutcome>>(outcome)
         assertEquals(CatalogSource.NETWORK, outcome.value.source)
         // The snapshot was written through the injected SQLDelight cache, not an in-memory one.
-        assertEquals(2L, db.boardQueries.count().executeAsOne())
+        assertEquals(DemoBoardApi.defaultBoards().size.toLong(), db.boardQueries.count().executeAsOne())
         driver.close()
     }
 

@@ -18,8 +18,8 @@ class BoardRepositoryTest {
         val result = repo.load()
         assertIs<AppResult.Success<CatalogOutcome>>(result)
         assertEquals(CatalogSource.NETWORK, result.value.source)
-        assertEquals(2, result.value.boards.size)
-        assertEquals(2, cache.loadAll().size) // snapshot persisted for offline use
+        assertEquals(DemoBoardApi.defaultBoards().size, result.value.boards.size)
+        assertEquals(DemoBoardApi.defaultBoards().size, cache.loadAll().size) // snapshot persisted for offline use
     }
 
     @Test
@@ -33,7 +33,7 @@ class BoardRepositoryTest {
         val result = repo.load()
         assertIs<AppResult.Success<CatalogOutcome>>(result)
         assertEquals(CatalogSource.CACHE, result.value.source)
-        assertEquals(2, result.value.boards.size)
+        assertEquals(DemoBoardApi.defaultBoards().size, result.value.boards.size)
     }
 
     @Test
@@ -56,7 +56,10 @@ class BoardRepositoryTest {
         val result = repo.load("esp32")
         assertIs<AppResult.Success<CatalogOutcome>>(result)
         assertEquals(CatalogSource.CACHE, result.value.source)
-        assertEquals(listOf("esp32:esp32:esp32s3"), result.value.boards.map { it.fqbn })
+        assertEquals(
+            listOf("esp32:esp32:esp32", "esp32:esp32:esp32s3", "esp32:esp32:esp32c3"),
+            result.value.boards.map { it.fqbn },
+        )
     }
 
     @Test
@@ -79,7 +82,7 @@ class BoardRepositoryTest {
         api.offline = true
         val result = repo.detail("arduino:avr:uno")
         assertIs<AppResult.Success<Board>>(result)
-        assertEquals("Arduino Uno", result.value.name)
+        assertEquals("Arduino Uno R3", result.value.name)
         assertTrue(repo.packages("arduino:avr:uno").isEmpty()) // packages degrade to empty offline
     }
 }

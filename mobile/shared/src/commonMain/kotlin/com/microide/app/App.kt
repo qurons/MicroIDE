@@ -67,9 +67,16 @@ fun App(
     graph: AppGraph = remember { AppGraph() },
     onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
-    val navigator = remember { Navigator() }
+    val navigator = graph.navigator
     val systemDark = isSystemInDarkTheme()
     var showOnboarding by remember(graph) { mutableStateOf(!graph.isOnboardingCompleted()) }
+
+    // Keep Home, USB Devices, Serial Monitor, and Build/Flash synced to one live USB device stream.
+    LaunchedEffect(graph, graph.usbDeviceSource) {
+        graph.usbDeviceSource?.devices?.collect { list ->
+            graph.updateAttachedUsbDevices(list)
+        }
+    }
     var themeMode by remember(graph) { mutableStateOf(graph.readThemeMode()) }
     val dark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
@@ -194,9 +201,11 @@ private fun ObsidianShell(
             when (current) {
                 Route.Home -> {
                     val draft by graph.activeProjectDraft.collectAsState()
+                    val attachedUsb by graph.attachedUsbDevices.collectAsState()
                     val recents = remember(stack) { graph.projectRepository.listRecent() }
                     HomeScreen(
                         activeBoardFqbn = draft.boardFqbn ?: "esp32:esp32:esp32s3",
+                        connectedUsbDevice = attachedUsb.firstOrNull { it.hasPermission } ?: attachedUsb.firstOrNull(),
                         recentProjects = recents,
                         userProfile = userProfile,
                         language = language,
@@ -269,6 +278,7 @@ private fun ObsidianShell(
                 Route.UsbLab -> UsbLabScreen(
                     onBack = { navigator.back() },
                     strings = strings,
+                    sourceOverride = graph.usbDeviceSource,
                     onConnectSerial = { dev ->
                         graph.connectUsbDevice(dev.name, dev.displayLabel())
                         navigator.navigate(Route.SerialMonitor)
@@ -289,7 +299,9 @@ private fun ObsidianShell(
                 }
                 Route.Build -> {
                     val deps by graph.libraryManager.state.collectAsState()
+                    val draft by graph.activeProjectDraft.collectAsState()
                     val selectedUsb by graph.selectedUsbDevice.collectAsState()
+                    val attachedUsb by graph.attachedUsbDevices.collectAsState()
                     val locked = deps.lockfile?.packages.orEmpty()
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
                     val activeWorkflow = remember(sessionActive) { graph.activeBuildWorkflow() }
@@ -297,7 +309,15 @@ private fun ObsidianShell(
                         workflow = activeWorkflow,
                         onBack = { navigator.back() },
                         lockedDependencies = locked,
+                        selectedBoardId = draft.boardFqbn ?: "esp32:esp32:esp32s3",
+                        onSelectBoardId = { fqbn ->
+                            graph.applyBoardConfig(com.microide.feature.catalog.BoardConfig(fqbn = fqbn))
+                        },
                         selectedDeviceLabel = selectedUsb?.label,
+                        connectedUsbDevice = attachedUsb.firstOrNull { it.hasPermission } ?: attachedUsb.firstOrNull(),
+                        offlineOrchestrator = graph.offlineOrchestrator,
+                        fileStore = graph.fileStore,
+                        onRefreshAuth = { graph.refreshSessionIfPossible() },
                         strings = strings,
                         onFlashFirmware = { artifact, onStage ->
                             graph.flashFirmwareToSelectedDevice(artifact, onStage)

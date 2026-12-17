@@ -80,7 +80,7 @@ public class BuildPipeline {
                 effectiveSourceRef = materialized.sourcePath();
             }
             Compiler.CompileOutcome outcome = compiler.compile(
-                    new Compiler.CompileRequest(spec.boardFqbn(), effectiveSourceRef),
+                    new Compiler.CompileRequest(resolveCompileFqbn(spec.boardFqbn()), effectiveSourceRef),
                     logSink);
 
             if (outcome.success()) {
@@ -216,6 +216,19 @@ public class BuildPipeline {
                 : ToolchainInfo.unknown();
         BuildMetadata metadata = new BuildMetadata(buildId, spec.boardFqbn(), Checksums.sha256Hex(firmware), toolchain, now);
         storage.put(spec.ownerId(), metadataKey(buildId), metadata.toJson().getBytes(StandardCharsets.UTF_8), null, ARTIFACT_RETENTION);
+    }
+
+    public static String resolveCompileFqbn(String boardFqbn) {
+        if (boardFqbn == null) {
+            return "";
+        }
+        return switch (boardFqbn) {
+            case "arduino:avr:unoch340g" -> "arduino:avr:uno";
+            case "arduino:avr:nano_ch340g" -> "arduino:avr:nano";
+            case "arduino:avr:mega_ch340g" -> "arduino:avr:mega";
+            case "arduino:avr:pro3v3" -> "arduino:avr:pro:cpu=8MHzatmega328";
+            default -> boardFqbn;
+        };
     }
 
     public static String metadataKey(String buildId) {

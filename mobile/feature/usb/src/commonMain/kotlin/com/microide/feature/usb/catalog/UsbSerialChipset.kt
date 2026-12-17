@@ -34,7 +34,7 @@ data class ChipsetMatch(
 
 object UsbSerialChipsetCatalog {
 
-    private const val VENDOR_SILICON_LABS = 0x10AC
+    private const val VENDOR_SILICON_LABS = 0x10C4
     private const val VENDOR_WCH = 0x1A86
     private const val VENDOR_FTDI = 0x0403
     private const val VENDOR_PROLIFIC = 0x067B

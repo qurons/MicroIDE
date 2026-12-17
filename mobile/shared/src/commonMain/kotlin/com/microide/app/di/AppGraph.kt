@@ -2,6 +2,7 @@ package com.microide.app.di
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.microide.app.designsystem.ThemeMode
+import com.microide.app.navigation.Navigator
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.logging.Logger
 import com.microide.core.common.logging.NoOpLogger
@@ -24,6 +25,8 @@ import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.api.KtorBuildApi
+import com.microide.feature.build.offline.OfflineBuildOrchestrator
+import com.microide.feature.build.offline.ToolchainRunner
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.catalog.BoardApi
 import com.microide.feature.catalog.BoardCache
@@ -55,6 +58,9 @@ import com.microide.feature.sync.SqlDelightLocalProjectStore
 import com.microide.feature.sync.SyncUnavailableException
 import com.microide.feature.sync.auth.AuthApi
 import com.microide.feature.sync.auth.KtorAuthApi
+import com.microide.feature.usb.UsbDeviceSource
+import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
+import com.microide.feature.usb.model.UsbDeviceDescriptor
 import com.microide.feature.usb.monitor.SerialMonitor
 import com.microide.feature.usb.serial.EchoLoopbackTransport
 import com.microide.feature.usb.serial.SerialSettings
@@ -89,9 +95,22 @@ class AppGraph(
     val preferences: Preferences = InMemoryPreferences(),
     private val authApiOverride: AuthApi? = null,
     private val serialTransportFactory: ((deviceName: String) -> SerialTransport)? = null,
+    val usbDeviceSource: UsbDeviceSource? = null,
+    val toolchainRunner: ToolchainRunner? = null,
 ) {
-    /** Default loopback serial monitor; swaps to real Android USB CDC-ACM once a USB board is selected. */
+    /** Application-scoped navigation stack (survives rotation & integrates with Android BackHandler). */
+    val navigator: Navigator = Navigator()
+
+    /** Offline local compilation orchestrator when a platform [ToolchainRunner] is injected. */
+    val offlineOrchestrator: OfflineBuildOrchestrator? by lazy {
+        toolchainRunner?.let(::OfflineBuildOrchestrator)
+    }
+
+    /** Default loopback serial monitor; swaps to real Android USB serial once a USB board is attached. */
     val serialMonitor: SerialMonitor by lazy { SerialMonitor(EchoLoopbackTransport(), clock) }
+
+    private val _attachedUsbDevices = MutableStateFlow<List<UsbDeviceDescriptor>>(emptyList())
+    val attachedUsbDevices: StateFlow<List<UsbDeviceDescriptor>> = _attachedUsbDevices.asStateFlow()
 
     private val _selectedUsbDevice = MutableStateFlow<SelectedUsbDevice?>(null)
     val selectedUsbDevice: StateFlow<SelectedUsbDevice?> = _selectedUsbDevice.asStateFlow()
@@ -99,22 +118,54 @@ class AppGraph(
     private val _activeSerialMonitor = MutableStateFlow(serialMonitor)
     val activeSerialMonitor: StateFlow<SerialMonitor> = _activeSerialMonitor.asStateFlow()
 
-    /** Connects [SerialMonitor] to a real attached & authorized Android USB board (CdcAcmSerialTransport). */
+    /** Keeps Home, USB Devices, Serial Monitor, and Build/Flash synced to one live USB state. */
+    fun updateAttachedUsbDevices(devices: List<UsbDeviceDescriptor>) {
+        _attachedUsbDevices.value = devices
+        val current = _selectedUsbDevice.value
+        if (current != null && devices.none { it.name == current.deviceName }) {
+            _selectedUsbDevice.value = null
+            _activeSerialMonitor.value = serialMonitor
+        }
+        val preferred = devices.firstOrNull { it.hasPermission && UsbSerialChipsetCatalog.identify(it).isSerialCandidate }
+            ?: devices.firstOrNull { it.hasPermission }
+        if (preferred != null && _selectedUsbDevice.value?.deviceName != preferred.name) {
+            connectUsbDevice(preferred.name, preferred.displayLabel())
+        }
+    }
+
+    /** Connects [SerialMonitor] to a real attached & authorized Android USB board (CP210x/CH340/FTDI/CDC-ACM). */
     fun connectUsbDevice(deviceName: String, label: String) {
         _selectedUsbDevice.value = SelectedUsbDevice(deviceName, label)
         val factory = serialTransportFactory ?: return
         _activeSerialMonitor.value = SerialMonitor(factory(deviceName), clock)
     }
 
-    /** Flashes a compiled [FirmwareArtifact] to the currently selected & authorized USB board (MI-123/124/125). */
+    /** Flashes a compiled [FirmwareArtifact] to an attached USB board (auto-discovering & requesting permission if needed). */
     suspend fun flashFirmwareToSelectedDevice(
         artifact: FirmwareArtifact,
         onStage: (String) -> Unit = {},
     ): AppResult<String> {
-        val device = _selectedUsbDevice.value
-            ?: return AppResult.failure(AppError.Device(DeviceKind.NOT_FOUND, "Select an authorized USB board in Devices first"))
         val factory = serialTransportFactory
             ?: return AppResult.failure(AppError.Unsupported("usb_serial_transport"))
+
+        val attached = _attachedUsbDevices.value
+        val candidateDesc = _selectedUsbDevice.value?.let { sel ->
+            attached.firstOrNull { it.name == sel.deviceName }
+        } ?: attached.firstOrNull { UsbSerialChipsetCatalog.identify(it).isSerialCandidate }
+            ?: attached.firstOrNull()
+
+        if (candidateDesc != null && !candidateDesc.hasPermission) {
+            usbDeviceSource?.requestPermission(candidateDesc)
+            return AppResult.failure(
+                AppError.Device(
+                    DeviceKind.PERMISSION_DENIED,
+                    "USB permission requested for ${candidateDesc.id.format()} — tap Allow, then tap Flash again",
+                ),
+            )
+        }
+
+        val targetName = candidateDesc?.name ?: _selectedUsbDevice.value?.deviceName ?: ""
+        val targetLabel = candidateDesc?.displayLabel() ?: _selectedUsbDevice.value?.label ?: "USB board"
 
         val registry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader()))
         val uploader = when (val res = registry.resolve(artifact)) {
@@ -125,9 +176,9 @@ class AppGraph(
                 return AppResult.failure(AppError.Unsupported("uploader_${res.protocol.name.lowercase()}"))
         }
 
-        val transport = factory(device.deviceName)
+        val transport = factory(targetName)
         return try {
-            onStage("Opening USB CDC-ACM (${device.label})…")
+            onStage("Opening USB serial ($targetLabel)…")
             val opened = transport.open(SerialSettings.DEFAULT)
             if (opened is AppResult.Failure) return opened
 
@@ -143,12 +194,39 @@ class AppGraph(
                 }
             }
             when (result) {
-                is UploadResult.Success -> AppResult.success("Flashed ${result.bytesSent} bytes to ${device.label}")
+                is UploadResult.Success -> AppResult.success("Flashed ${result.bytesSent} bytes to $targetLabel")
                 is UploadResult.Cancelled -> AppResult.failure(AppError.Device(DeviceKind.DISCONNECTED, "Upload cancelled"))
-                is UploadResult.Failure -> AppResult.failure(result.error)
+                is UploadResult.Failure -> {
+                    val isEspNative = candidateDesc?.id?.vendorId == 0x303A && candidateDesc.id.productId == 0x1001
+                    if (isEspNative) {
+                        AppResult.failure(
+                            AppError.Device(
+                                DeviceKind.IO,
+                                "ESP32-S3 Native USB (303A:1001): switch cable to COM port OR hold BOOT → press RST → release BOOT, then tap Flash again.",
+                            ),
+                        )
+                    } else {
+                        AppResult.failure(result.error)
+                    }
+                }
             }
         } finally {
             runCatching { transport.close() }
+        }
+    }
+
+    /** Refreshes short-lived JWT access token via `/api/v1/auth/refresh` so Cloud Builds never fail with HTTP 401. */
+    suspend fun refreshSessionIfPossible(): Boolean {
+        val existing = tokenStore.read() ?: return false
+        if (existing.accessToken.startsWith(DEMO_TOKEN_PREFIX)) return false
+        val api = authApi ?: return false
+        return when (val res = api.refresh(existing.refreshToken)) {
+            is AppResult.Success -> {
+                tokenStore.save(res.value)
+                _sessionActive.value = true
+                true
+            }
+            is AppResult.Failure -> false
         }
     }
 

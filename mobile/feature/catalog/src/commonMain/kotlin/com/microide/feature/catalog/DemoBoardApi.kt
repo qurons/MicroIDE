@@ -35,26 +35,6 @@ class DemoBoardApi(
     }
 
     companion object {
-        fun defaultBoards(): List<Board> = listOf(
-            Board(
-                fqbn = "arduino:avr:uno",
-                name = "Arduino Uno",
-                packageId = "arduino:avr",
-                packageVersion = "1.8.8",
-                uploadProtocol = "ARDUINO_STK500",
-            ),
-            Board(
-                fqbn = "esp32:esp32:esp32s3",
-                name = "ESP32-S3 Dev Module",
-                packageId = "esp32:esp32",
-                packageVersion = "4.0.0",
-                uploadProtocol = "ESPTOOL",
-                options = listOf(
-                    BoardOption("FlashMode", "Flash Mode", listOf("dio", "dout", "qio", "qout"), "dio"),
-                    BoardOption("FlashSize", "Flash Size", listOf("2MB", "4MB", "8MB", "16MB"), "8MB", required = true),
-                    BoardOption("PSRAM", "PSRAM", listOf("disabled", "enabled"), null, required = true),
-                ),
-            ),
-        )
+        fun defaultBoards(): List<Board> = BoardDefinitions.boards.map { it.toCatalogBoard() }
     }
 }

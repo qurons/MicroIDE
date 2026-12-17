@@ -10,7 +10,7 @@ class UsbSerialChipsetCatalogTest {
 
     @Test
     fun identifiesKnownVendorIds() {
-        assertEquals(ChipsetKind.CP210X, identify(0x10AC, 0xEA60).kind)
+        assertEquals(ChipsetKind.CP210X, identify(0x10C4, 0xEA60).kind)
         assertEquals(ChipsetKind.WCH_CH340, identify(0x1A86, 0x7523).kind)
         assertEquals(ChipsetKind.FTDI, identify(0x0403, 0x6001).kind)
         assertEquals(ChipsetKind.PROLIFIC_PL2303, identify(0x067B, 0x2303).kind)

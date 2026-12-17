@@ -56,10 +56,11 @@ import com.microide.feature.usb.rememberUsbDeviceSource
 fun UsbLabScreen(
     onBack: () -> Unit,
     strings: AppStrings = Strings.of(AppLanguage.UZ),
+    sourceOverride: com.microide.feature.usb.UsbDeviceSource? = null,
     onConnectSerial: ((UsbDeviceDescriptor) -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val source = rememberUsbDeviceSource()
+    val source = sourceOverride ?: rememberUsbDeviceSource()
     val devices by source.devices.collectAsState(initial = emptyList())
     val events = remember { mutableStateListOf<UsbEvent>() }
     LaunchedEffect(source) {

@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.util.Log
 import com.microide.feature.usb.model.UsbDeviceDescriptor
 import com.microide.feature.usb.model.UsbEvent
 import com.microide.feature.usb.model.UsbId
@@ -91,20 +92,25 @@ class AndroidUsbDeviceSource(private val context: Context) : UsbDeviceSource {
         if (device.hasPermission) return
         val target = manager.deviceList[device.name] ?: return
         val intent = Intent(ACTION_USB_PERMISSION).setPackage(context.packageName)
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_IMMUTABLE
+        // Android 12+ (API 31+) requires FLAG_MUTABLE so UsbManager can attach EXTRA_DEVICE & EXTRA_PERMISSION_GRANTED.
+        // Setting an explicit package on the Intent satisfies Android 14+ (API 34+) mutable PendingIntent security rules.
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         } else {
-            0
+            PendingIntent.FLAG_UPDATE_CURRENT
         }
+        Log.d("MICROIDE_FLASH", "Requesting USB permission for ${device.name} (${device.id.format()})")
         val pending = PendingIntent.getBroadcast(context, device.name.hashCode(), intent, flags)
         runCatching { manager.requestPermission(target, pending) }
     }
 
-    private fun refresh() {
+    fun refresh() {
         val manager = usbManager ?: return
-        _devices.value = manager.deviceList.values
+        val list = manager.deviceList.values
             .map { device -> device.toDescriptor(manager.hasPermission(device)) }
             .sortedBy { it.name }
+        _devices.value = list
+        Log.d("MICROIDE_FLASH", "USB refresh: ${list.size} device(s) -> ${list.joinToString { "${it.name}[${it.id.format()},perm=${it.hasPermission}]" }}")
     }
 
     private fun publish(event: UsbEvent) {

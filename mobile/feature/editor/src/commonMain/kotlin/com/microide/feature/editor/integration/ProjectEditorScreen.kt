@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,28 +68,45 @@ fun ProjectEditorScreen(
     onRunBuild: (() -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val controller = remember(path) { engine.createController() }
-    val binding = remember(path, controller) { EditorFileBinding(store, controller, path) }
-    var dirty by remember(path) { mutableStateOf(false) }
-    var message by remember(path) { mutableStateOf<String?>(null) }
+    // Per-file unsaved buffer cache so switching tabs immediately shows each file's distinct content
+    // and preserves unsaved edits while moving across main.ino, pins.h, microide.json, etc.
+    val unsavedBuffers = remember { mutableStateMapOf<String, String>() }
+    val controller = remember(path.pathString) { engine.createController() }
+    val binding = remember(path.pathString, controller) { EditorFileBinding(store, controller, path) }
+    var dirty by remember(path.pathString) { mutableStateOf(false) }
+    var message by remember(path.pathString) { mutableStateOf<String?>(null) }
 
-    val openTabs = remember(path) {
+    val openTabs = remember(path.pathString) {
         val tree = (store.tree() as? FileResult.Ok)?.value.orEmpty()
         val files = collectFiles(tree)
         if (files.any { it.pathString == path.pathString }) files else listOf(path) + files
     }
 
-    LaunchedEffect(path) {
+    LaunchedEffect(path.pathString) {
         controller.setTheme(if (darkTheme) EditorTheme.DARK else EditorTheme.LIGHT)
-        val content = (store.read(path) as? FileResult.Ok)?.value ?: ""
-        binding.open(content)
+        val diskContent = (store.read(path) as? FileResult.Ok)?.value ?: ""
+        binding.open(diskContent)
+        val buffered = unsavedBuffers[path.pathString]
+        if (buffered != null && buffered != diskContent) {
+            controller.setDocument(com.microide.feature.editor.api.EditorDocument(path.pathString, buffered))
+            binding.onEditorChanged()
+        }
         dirty = binding.hasUnsavedChanges()
     }
-    LaunchedEffect(darkTheme) {
+    LaunchedEffect(darkTheme, controller) {
         controller.setTheme(if (darkTheme) EditorTheme.DARK else EditorTheme.LIGHT)
     }
-    DisposableEffect(controller) {
-        onDispose { binding.release() }
+    DisposableEffect(path.pathString, controller) {
+        onDispose {
+            val latest = controller.currentText()
+            val diskContent = (store.read(path) as? FileResult.Ok)?.value ?: ""
+            if (latest != diskContent) {
+                unsavedBuffers[path.pathString] = latest
+            } else {
+                unsavedBuffers.remove(path.pathString)
+            }
+            binding.release()
+        }
     }
 
     Column(
@@ -158,7 +176,10 @@ fun ProjectEditorScreen(
                         },
                         onClick = {
                             when (val result = binding.save()) {
-                                is FileResult.Ok -> message = strings.savedMsg
+                                is FileResult.Ok -> {
+                                    unsavedBuffers.remove(path.pathString)
+                                    message = strings.savedMsg
+                                }
                                 is FileResult.Err -> message = "${result.error}"
                             }
                             dirty = binding.hasUnsavedChanges()
@@ -173,7 +194,9 @@ fun ProjectEditorScreen(
                             borderColor = MaterialTheme.colorScheme.primary,
                             iconSize = 15.dp,
                             onClick = {
-                                binding.save()
+                                if (binding.save() is FileResult.Ok) {
+                                    unsavedBuffers.remove(path.pathString)
+                                }
                                 dirty = binding.hasUnsavedChanges()
                                 onRunBuild()
                             },

@@ -22,7 +22,7 @@ class SerialDriverPlannerTest {
 
     @Test
     fun vendorChipsetsNeedDriverFollowUp() {
-        for (vid in listOf(0x10AC, 0x1A86, 0x0403, 0x067B)) {
+        for (vid in listOf(0x10C4, 0x1A86, 0x0403, 0x067B)) {
             val result = plan(vid, 0x0001)
             assertEquals(SerialDriverSupport.VENDOR_DRIVER_REQUIRED, result.support, "vid=$vid")
             assertFalse(result.isConnectableNow)

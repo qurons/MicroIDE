@@ -1,12 +1,13 @@
 package com.microide.feature.usb.serial
 
 import android.content.Context
+import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
-import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.util.Log
 import com.microide.core.common.result.AppError
 import com.microide.core.common.result.AppResult
 import com.microide.core.common.result.DeviceKind
@@ -21,13 +22,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Framework-only USB CDC-ACM serial transport (MI-121). Uses [UsbManager] + [UsbDeviceConnection] control
- * and bulk transfers, so it works for the MVP target boards that enumerate as a Communications Device —
- * ESP32-S3 native USB and Arduino Uno R3 — without any external dependency. Vendor chipsets (CH340/CP210x/
- * FTDI/PL2303) need chip-specific init and are handled by the follow-up driver work
- * (docs/notes/MI-121-serial.md), not here.
+ * Multi-chipset Android USB Host serial transport (MI-121 / Task 4).
  *
- * On-device read/write is not exercised in CI (no USB host); the surrounding pure logic is unit-tested.
+ * Supports without external dependencies:
+ * - **CDC-ACM & Espressif Native USB** (`0x303A:1001/4001/6001/8001`, Arduino Uno R3/Leonardo/Micro `0x2341`/`0x2A03`)
+ * - **Silicon Labs CP210x** (`0x10C4:EA60/EA70` — ESP32 DevKitC-1 COM port)
+ * - **WCH CH340 / CH341 / CH9102** (`0x1A86:7523/5523/55D4` — Uno/Nano/Mega CH340G clones)
+ * - **FTDI FT232R / FT232H** (`0x0403:6001/6014/6015`)
+ *
+ * If [deviceName] is blank or no longer matches after a USB re-enumeration (e.g. entering download mode),
+ * falls back to [UsbDeviceMatcher.findFlashableDevice] using the VID/PID whitelist.
  */
 class CdcAcmSerialTransport(
     context: Context,
@@ -42,6 +46,7 @@ class CdcAcmSerialTransport(
 
     private var connection: UsbDeviceConnection? = null
     private var dataInterface: UsbInterface? = null
+    private var commInterface: UsbInterface? = null
     private var readEndpoint: UsbEndpoint? = null
     private var writeEndpoint: UsbEndpoint? = null
     private var readJob: Job? = null
@@ -52,43 +57,64 @@ class CdcAcmSerialTransport(
     override suspend fun open(settings: SerialSettings): AppResult<Unit> {
         SerialSettings.validate(settings).let { if (it is AppResult.Failure) return it }
         val manager = usbManager ?: return deviceFailure(DeviceKind.IO, "no UsbManager")
+
+        Log.d(TAG, "USB deviceList=${manager.deviceList.keys}, requested='$deviceName'")
         val device = manager.deviceList[deviceName]
-            ?: return deviceFailure(DeviceKind.NOT_FOUND, "device not attached")
+            ?: UsbDeviceMatcher.findFlashableDevice(manager)
+            ?: return deviceFailure(DeviceKind.NOT_FOUND, "No compatible USB serial board attached")
+
+        val vid = device.vendorId
+        val pid = device.productId
+        val vidPid = "${vid.toString(16).padStart(4, '0').uppercase()}:${pid.toString(16).padStart(4, '0').uppercase()}"
+        Log.d(TAG, "Resolved device=${device.deviceName} VID:PID=$vidPid hasPermission=${manager.hasPermission(device)} ifaces=${device.interfaceCount}")
+
         if (!manager.hasPermission(device)) {
-            return deviceFailure(DeviceKind.PERMISSION_DENIED, deviceName)
+            return deviceFailure(DeviceKind.PERMISSION_DENIED, "USB permission required for $vidPid")
         }
 
-        val comm = (0 until device.interfaceCount).map(device::getInterface).firstOrNull { it.isCommunications }
-        val data = (0 until device.interfaceCount).map(device::getInterface).firstOrNull { it.hasBulkPair() }
-            ?: comm ?: return unsupported("serial.cdc_acm_interface")
+        val interfaces = (0 until device.interfaceCount).map(device::getInterface)
+        val comm = interfaces.firstOrNull { it.isCommunications }
+        val data = interfaces.firstOrNull { it.hasBulkPair() }
+            ?: return unsupported("serial.no_bulk_endpoints_$vidPid")
 
         val conn = manager.openDevice(device)
-            ?: return deviceFailure(DeviceKind.IO, "openDevice returned null")
+            ?: return deviceFailure(DeviceKind.IO, "openDevice returned null for $vidPid")
+
+        if (comm != null && comm !== data) {
+            conn.claimInterface(comm, true)
+        }
         if (!conn.claimInterface(data, true)) {
+            if (comm != null && comm !== data) conn.releaseInterface(comm)
             conn.close()
-            return deviceFailure(DeviceKind.BUSY, "claimInterface failed")
+            return deviceFailure(DeviceKind.BUSY, "claimInterface failed for $vidPid")
         }
 
         readEndpoint = data.findEndpoint(UsbConstants.USB_DIR_IN)
         writeEndpoint = data.findEndpoint(UsbConstants.USB_DIR_OUT)
         if (readEndpoint == null || writeEndpoint == null) {
             conn.releaseInterface(data)
+            if (comm != null && comm !== data) conn.releaseInterface(comm)
             conn.close()
-            return unsupported("serial.cdc_acm_bulk_endpoints")
+            return unsupported("serial.missing_bulk_endpoints_$vidPid")
         }
 
-        val lineCoding = lineCodingBytes(settings)
-        val controlIndex = (comm ?: data).id
-        val coded = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE, SET_LINE_CODING, 0, controlIndex, lineCoding, lineCoding.size, TIMEOUT_MS)
-        val state = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE, SET_CONTROL_LINE_STATE, DTR_RTS, controlIndex, null, 0, TIMEOUT_MS)
-        if (coded < 0 || state < 0) {
+        val initOk = when (vid) {
+            VENDOR_SILICON_LABS -> initCp210x(conn, data.id, settings)
+            VENDOR_WCH -> initCh340(conn, settings)
+            VENDOR_FTDI -> initFtdi(conn, data.id, settings)
+            else -> initCdcAcm(conn, (comm ?: data).id, settings, tolerant = (vid == VENDOR_ESPRESSIF))
+        }
+        Log.d(TAG, "Chipset init vid=$vidPid baud=${settings.baudRate} ok=$initOk")
+        if (!initOk) {
             conn.releaseInterface(data)
+            if (comm != null && comm !== data) conn.releaseInterface(comm)
             conn.close()
-            return deviceFailure(DeviceKind.IO, "line coding rejected")
+            return deviceFailure(DeviceKind.IO, "serial init failed for $vidPid")
         }
 
         connection = conn
         dataInterface = data
+        commInterface = comm
         _open = true
         startReadLoop()
         return AppResult.success(Unit)
@@ -110,9 +136,14 @@ class CdcAcmSerialTransport(
         readJob?.cancel()
         readJob = null
         runCatching { dataInterface?.let { connection?.releaseInterface(it) } }
+        runCatching {
+            val comm = commInterface
+            if (comm != null && comm !== dataInterface) connection?.releaseInterface(comm)
+        }
         runCatching { connection?.close() }
         connection = null
         dataInterface = null
+        commInterface = null
         readEndpoint = null
         writeEndpoint = null
     }
@@ -125,10 +156,79 @@ class CdcAcmSerialTransport(
                 val count = connection?.bulkTransfer(endpoint, buffer, buffer.size, READ_TIMEOUT_MS) ?: -1
                 when {
                     count > 0 -> _incoming.tryEmit(buffer.copyOf(count))
-                    count < 0 -> break // device error / detached
+                    count < 0 -> break
                 }
             }
         }
+    }
+
+    /** Standard USB CDC-ACM (Arduino Uno R3/Leonardo/Micro, ESP32-S3 Native USB). */
+    private fun initCdcAcm(conn: UsbDeviceConnection, controlIndex: Int, settings: SerialSettings, tolerant: Boolean): Boolean {
+        val lineCoding = lineCodingBytes(settings)
+        val coded = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE, SET_LINE_CODING, 0, controlIndex, lineCoding, lineCoding.size, TIMEOUT_MS)
+        val state = conn.controlTransfer(REQTYPE_HOST_TO_INTERFACE, SET_CONTROL_LINE_STATE, DTR_RTS, controlIndex, null, 0, TIMEOUT_MS)
+        // Espressif Native USB in download/raw-bulk mode may ignore CDC line coding; allow bulk transfer if tolerant.
+        return tolerant || (coded >= 0 && state >= 0)
+    }
+
+    /** Silicon Labs CP2102/CP2104/CP210x UART bridge (VID 0x10C4). */
+    private fun initCp210x(conn: UsbDeviceConnection, ifaceId: Int, settings: SerialSettings): Boolean {
+        // 1. IFC_ENABLE = 1
+        if (conn.controlTransfer(0x41, 0x00, 0x0001, ifaceId, null, 0, TIMEOUT_MS) < 0) return false
+        // 2. SET_BAUDRATE (4-byte little-endian uint32)
+        val baud = settings.baudRate
+        val baudBytes = byteArrayOf(
+            (baud and 0xFF).toByte(),
+            ((baud shr 8) and 0xFF).toByte(),
+            ((baud shr 16) and 0xFF).toByte(),
+            ((baud shr 24) and 0xFF).toByte(),
+        )
+        if (conn.controlTransfer(0x41, 0x1E, 0, ifaceId, baudBytes, baudBytes.size, TIMEOUT_MS) < 0) return false
+        // 3. SET_LINE_CTL: 8N1 = 0x0800
+        val lineCtl = (settings.dataBits shl 8) or (settings.parity.code shl 4) or settings.stopBits.code
+        conn.controlTransfer(0x41, 0x03, lineCtl, ifaceId, null, 0, TIMEOUT_MS)
+        // 4. SET_MHS: enable DTR + RTS (mask 0x0300, value 0x0003)
+        conn.controlTransfer(0x41, 0x07, 0x0303, ifaceId, null, 0, TIMEOUT_MS)
+        return true
+    }
+
+    /** WCH CH340 / CH341 / CH9102 USB-UART bridge (VID 0x1A86). */
+    private fun initCh340(conn: UsbDeviceConnection, settings: SerialSettings): Boolean {
+        // Basic CH340 init sequence
+        if (conn.controlTransfer(0x40, 0xA1, 0, 0, null, 0, TIMEOUT_MS) < 0) return false
+        // LCR 8N1 (0xC3)
+        conn.controlTransfer(0x40, 0x9A, 0x2518, 0x00C3, null, 0, TIMEOUT_MS)
+        val (factor, divisor) = ch340BaudFactors(settings.baudRate)
+        if (conn.controlTransfer(0x40, 0x9A, 0x1312, factor, null, 0, TIMEOUT_MS) < 0) return false
+        conn.controlTransfer(0x40, 0x9A, 0x0F2C, divisor, null, 0, TIMEOUT_MS)
+        // Modem control: DTR/RTS inactive (active-low bits)
+        conn.controlTransfer(0x40, 0xA4, 0x00FF.inv() and 0x60, 0, null, 0, TIMEOUT_MS)
+        return true
+    }
+
+    /** FTDI FT232R / FT232H UART bridge (VID 0x0403). */
+    private fun initFtdi(conn: UsbDeviceConnection, ifaceId: Int, settings: SerialSettings): Boolean {
+        val index = ifaceId + 1
+        if (conn.controlTransfer(0x40, 0x00, 0x0000, index, null, 0, TIMEOUT_MS) < 0) return false
+        val divisor = (3_000_000 / settings.baudRate.coerceAtLeast(300)).coerceAtLeast(1)
+        if (conn.controlTransfer(0x40, 0x03, divisor and 0xFFFF, index, null, 0, TIMEOUT_MS) < 0) return false
+        // 8N1
+        conn.controlTransfer(0x40, 0x04, settings.dataBits and 0xFF, index, null, 0, TIMEOUT_MS)
+        // Enable DTR/RTS
+        conn.controlTransfer(0x40, 0x01, 0x0303, index, null, 0, TIMEOUT_MS)
+        return true
+    }
+
+    private fun ch340BaudFactors(baudRate: Int): Pair<Int, Int> = when (baudRate) {
+        9600 -> 0xB282 to 0x0008
+        19200 -> 0xD982 to 0x0007
+        38400 -> 0x6483 to 0x0007
+        57600 -> 0x9883 to 0x0007
+        115200 -> 0xCC83 to 0x0007
+        230400 -> 0xE683 to 0x0007
+        460800 -> 0xF383 to 0x0007
+        921600 -> 0xF387 to 0x0007
+        else -> 0xCC83 to 0x0007
     }
 
     private fun deviceFailure(kind: DeviceKind, detail: String): AppResult<Unit> =
@@ -141,6 +241,12 @@ class CdcAcmSerialTransport(
     override fun hashCode(): Int = deviceName.hashCode()
 
     companion object {
+        private const val TAG = "MICROIDE_FLASH"
+        private const val VENDOR_SILICON_LABS = 0x10C4
+        private const val VENDOR_WCH = 0x1A86
+        private const val VENDOR_FTDI = 0x0403
+        private const val VENDOR_ESPRESSIF = 0x303A
+
         private const val REQTYPE_HOST_TO_INTERFACE = 0x21
         private const val SET_LINE_CODING = 0x20
         private const val SET_CONTROL_LINE_STATE = 0x22
@@ -162,6 +268,30 @@ class CdcAcmSerialTransport(
             )
         }
     }
+}
+
+/** VID:PID whitelist matching all supported Espressif Native USB, UART bridges, and Arduino boards. */
+object UsbDeviceMatcher {
+    private val KNOWN_VENDORS = setOf(
+        0x303A, // Espressif Native USB (ESP32-S3/S2/C3/C6)
+        0x10C4, // Silicon Labs CP210x (CP2102/CP2104)
+        0x1A86, // WCH CH340/CH341/CH9102
+        0x0403, // FTDI FT232R/FT232H
+        0x2341, // Arduino LLC
+        0x2A03, // Arduino.org
+        0x067B, // Prolific PL2303
+    )
+
+    fun isFlashable(device: UsbDevice): Boolean {
+        if (device.vendorId in KNOWN_VENDORS) return true
+        return (0 until device.interfaceCount).any { idx ->
+            val iface = device.getInterface(idx)
+            iface.isCommunications || iface.hasBulkPair()
+        }
+    }
+
+    fun findFlashableDevice(usbManager: UsbManager): UsbDevice? =
+        usbManager.deviceList.values.firstOrNull { isFlashable(it) }
 }
 
 private const val USB_CLASS_COMMUNICATION = 0x02
