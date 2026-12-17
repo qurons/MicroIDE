@@ -73,6 +73,14 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      # The runner's default Xcode is older than the SDK Compose/Skiko binaries are built against
+      # (link fails with "framework 'UIUtilities' not found"), so use the newest installed Xcode.
+      - name: Select newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
       - name: Run iOS simulator tests and link MicroIdeShared.framework
         working-directory: mobile
         run: ./gradlew :core:common:iosSimulatorArm64Test :feature:files:iosSimulatorArm64Test :shared:linkDebugFrameworkIosSimulatorArm64 --no-daemon

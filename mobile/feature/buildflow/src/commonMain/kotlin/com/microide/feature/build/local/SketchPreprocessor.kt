@@ -150,7 +150,7 @@ object SketchPreprocessor {
                         }
                         out.append(' '); i++
                     }
-                    out.setCharAt(out.length - 1, ';')
+                    out[out.length - 1] = ';'
                     continue
                 }
                 c == '/' && next == '/' -> {
