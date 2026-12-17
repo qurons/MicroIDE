@@ -14,8 +14,13 @@ import com.microide.core.db.newDatabase
 import com.microide.feature.files.AtomicDiskProjectFileStore
 import com.microide.feature.files.FilePath
 import com.microide.feature.files.FileResult
-import com.microide.feature.usb.serial.CdcAcmSerialTransport
+import com.microide.feature.build.local.AndroidBuildHost
+import com.microide.feature.build.local.AndroidToolchainManager
+import com.microide.feature.build.local.LocalBuildOrchestrator
+import com.microide.feature.usb.AndroidUsbDeviceSource
+import com.microide.feature.usb.serial.UsbSerialPortTransport
 import java.io.File
+import java.security.MessageDigest
 
 class MicroIdeApplication : Application() {
 
@@ -51,7 +56,22 @@ class MicroIdeApplication : Application() {
             tokenStore = AndroidKeystoreTokenStore(applicationContext),
             fileStoreOverride = diskStore,
             preferences = AndroidPreferences(applicationContext),
-            serialTransportFactory = { deviceName -> CdcAcmSerialTransport(applicationContext, deviceName) },
+            // usb-serial-for-android: CH340/CP210x/FTDI/PL2303 + CDC-ACM (Uno R3, ESP32-S3 native USB).
+            serialTransportFactory = { deviceName -> UsbSerialPortTransport(applicationContext, deviceName) },
+            // One app-lifetime USB source so every screen sees the same attach/detach state.
+            usbDeviceSource = AndroidUsbDeviceSource(applicationContext).also { it.start() },
+            localBuildEngineFactory = { graph ->
+                val host = AndroidBuildHost(File(cacheDir, "tool-tmp"))
+                LocalBuildOrchestrator(
+                    host = host,
+                    toolchains = AndroidToolchainManager(applicationContext, host, toolchainDownloadUrls()),
+                    buildRoot = File(cacheDir, "builds").absolutePath,
+                    cacheRoot = File(noBackupFilesDir, "core-cache").absolutePath,
+                    sources = { graph.projectSketchSources() },
+                    userLibraryRoots = { listOf(File(filesDir, "workspace/libraries").absolutePath) },
+                )
+            },
+            md5 = { bytes -> MessageDigest.getInstance("MD5").digest(bytes) },
         ).also {
             it.seedOfflineCatalogIfEmpty()
             it.seedDefaultProjectIfEmpty()
@@ -67,6 +87,16 @@ class MicroIdeApplication : Application() {
             minLevel = if (debuggable) LogLevel.DEBUG else LogLevel.WARN,
         )
         logger.info("Application started", mapOf("version" to packageVersion()))
+    }
+
+    /**
+     * Optional "download on first use" location of toolchain data packages (`<base>/<id>.zip`), configured
+     * with `-PtoolchainBaseUrl=https://…`. Executables always ship inside the APK (see docs/OFFLINE_TOOLCHAIN.md).
+     */
+    private fun toolchainDownloadUrls(): Map<String, String> {
+        val base = BuildConfig.TOOLCHAIN_BASE_URL.trimEnd('/')
+        if (base.isEmpty()) return emptyMap()
+        return listOf("avr", "esp32", "esp32s3", "esp32c3", "esp8266").associateWith { "$base/$it.zip" }
     }
 
     private fun packageVersion(): String =

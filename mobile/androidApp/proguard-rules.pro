@@ -25,3 +25,6 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# usb-serial-for-android drivers are looked up through the prober tables.
+-keep class com.hoho.android.usbserial.driver.** { *; }

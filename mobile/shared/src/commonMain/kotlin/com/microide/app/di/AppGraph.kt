@@ -24,23 +24,28 @@ import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.api.KtorBuildApi
+import com.microide.feature.build.local.SketchSource
+import com.microide.feature.build.workflow.BuildEngine
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.catalog.BoardApi
 import com.microide.feature.catalog.BoardCache
 import com.microide.feature.catalog.BoardConfig
 import com.microide.feature.catalog.BoardRepository
 import com.microide.feature.catalog.BoardSelection
-import com.microide.feature.catalog.DemoBoardApi
 import com.microide.feature.catalog.InMemoryBoardCache
 import com.microide.feature.catalog.KtorBoardApi
 import com.microide.feature.catalog.ProjectDraft
 import com.microide.feature.catalog.SqlDelightBoardCache
+import com.microide.feature.catalog.boards.BoardDefinitions
+import com.microide.feature.catalog.boards.OfflineFirstBoardApi
 import com.microide.feature.catalog.library.DemoLibraryApi
 import com.microide.feature.catalog.library.InMemoryLibraryCache
 import com.microide.feature.catalog.library.KtorLibraryApi
 import com.microide.feature.catalog.library.LibraryApi
 import com.microide.feature.catalog.library.LibraryRepository
 import com.microide.feature.catalog.library.ProjectLibraryManager
+import com.microide.feature.files.FileNode
+import com.microide.feature.files.FileResult
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.project.PersistentProjectRepository
@@ -55,18 +60,30 @@ import com.microide.feature.sync.SqlDelightLocalProjectStore
 import com.microide.feature.sync.SyncUnavailableException
 import com.microide.feature.sync.auth.AuthApi
 import com.microide.feature.sync.auth.KtorAuthApi
+import com.microide.feature.usb.UsbConnectionHub
+import com.microide.feature.usb.UsbDeviceSource
 import com.microide.feature.usb.monitor.SerialMonitor
 import com.microide.feature.usb.serial.EchoLoopbackTransport
 import com.microide.feature.usb.serial.SerialSettings
 import com.microide.feature.usb.serial.SerialTransport
+import com.microide.feature.usb.serial.Parity
+import com.microide.feature.usb.serial.StopBits
+import com.microide.feature.usb.upload.Avr109Uploader
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
 import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.Stk500v2Uploader
+import com.microide.feature.usb.upload.UploadProtocol
 import com.microide.feature.usb.upload.UploadEvent
 import com.microide.feature.usb.upload.UploadOptions
 import com.microide.feature.usb.upload.UploadResult
 import com.microide.feature.usb.upload.UploaderRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -89,7 +106,24 @@ class AppGraph(
     val preferences: Preferences = InMemoryPreferences(),
     private val authApiOverride: AuthApi? = null,
     private val serialTransportFactory: ((deviceName: String) -> SerialTransport)? = null,
+    /** App-lifetime platform USB source (Android: started AndroidUsbDeviceSource); feeds [usbHub]. */
+    usbDeviceSource: UsbDeviceSource? = null,
+    /** Builds the on-device compiler engine (Android: LocalBuildOrchestrator + AndroidToolchainManager). */
+    private val localBuildEngineFactory: ((AppGraph) -> BuildEngine)? = null,
+    /** Platform MD5 used to verify ESP flash writes (Android: MessageDigest). */
+    private val md5: ((ByteArray) -> ByteArray)? = null,
 ) {
+    /** Long-lived scope for app-wide observers (USB hub). */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Single source of truth for attached USB devices (spec Task 3.3): Devices, Serial Monitor and Build all
+     * observe this hub; a detached board is automatically deselected.
+     */
+    val usbHub: UsbConnectionHub = UsbConnectionHub(appScope).also { hub ->
+        usbDeviceSource?.let(hub::bind)
+    }
+
     /** Default loopback serial monitor; swaps to real Android USB CDC-ACM once a USB board is selected. */
     val serialMonitor: SerialMonitor by lazy { SerialMonitor(EchoLoopbackTransport(), clock) }
 
@@ -99,14 +133,61 @@ class AppGraph(
     private val _activeSerialMonitor = MutableStateFlow(serialMonitor)
     val activeSerialMonitor: StateFlow<SerialMonitor> = _activeSerialMonitor.asStateFlow()
 
-    /** Connects [SerialMonitor] to a real attached & authorized Android USB board (CdcAcmSerialTransport). */
+    init {
+        appScope.launch {
+            usbHub.currentDevices.collect { devices ->
+                val selected = _selectedUsbDevice.value
+                if (selected != null && devices.none { it.name == selected.deviceName }) {
+                    // Board unplugged: clear the selection everywhere and fall back to the loopback monitor.
+                    _selectedUsbDevice.value = null
+                    runCatching { _activeSerialMonitor.value.disconnect() }
+                    _activeSerialMonitor.value = serialMonitor
+                } else if (selected == null) {
+                    // Exactly one authorized board attached: select it so every screen agrees immediately.
+                    devices.singleOrNull { it.hasPermission }?.let { connectUsbDevice(it.name, it.displayLabel()) }
+                }
+            }
+        }
+    }
+
+    /** Connects [SerialMonitor] to a real attached & authorized Android USB board. */
     fun connectUsbDevice(deviceName: String, label: String) {
+        if (_selectedUsbDevice.value?.deviceName == deviceName) return
         _selectedUsbDevice.value = SelectedUsbDevice(deviceName, label)
         val factory = serialTransportFactory ?: return
         _activeSerialMonitor.value = SerialMonitor(factory(deviceName), clock)
     }
 
-    /** Flashes a compiled [FirmwareArtifact] to the currently selected & authorized USB board (MI-123/124/125). */
+    /** On-device compiler, or null when this platform/build has none (iOS, tests). */
+    val localBuildEngine: BuildEngine? by lazy { localBuildEngineFactory?.invoke(this) }
+
+    private val _preferOfflineBuild = MutableStateFlow(preferences.getString(PREF_BUILD_OFFLINE) != "false")
+    val preferOfflineBuild: StateFlow<Boolean> = _preferOfflineBuild.asStateFlow()
+
+    fun setPreferOfflineBuild(offline: Boolean) {
+        _preferOfflineBuild.value = offline
+        preferences.putString(PREF_BUILD_OFFLINE, offline.toString())
+    }
+
+    /** Offline engine when available and preferred, otherwise the cloud workflow. */
+    fun activeBuildEngine(): BuildEngine =
+        localBuildEngine?.takeIf { _preferOfflineBuild.value } ?: activeBuildWorkflow()
+
+    /** Saved project files as sketch sources for the offline build. */
+    fun projectSketchSources(): List<SketchSource> {
+        val tree = (fileStore.tree() as? FileResult.Ok)?.value.orEmpty()
+        fun walk(nodes: List<FileNode>): List<FileNode> = nodes.flatMap { if (it.isDirectory) walk(it.children) else listOf(it) }
+        return walk(tree).mapNotNull { node ->
+            val text = (fileStore.read(node.path) as? FileResult.Ok)?.value ?: return@mapNotNull null
+            SketchSource(node.path.pathString, text)
+        }
+    }
+
+    /**
+     * Flashes a compiled [FirmwareArtifact] to the currently selected & authorized USB board (MI-123/124/125 +
+     * offline build spec Step 4). Picks STK500v1 / STK500v2 / AVR109 / esptool from the artifact, opens the port
+     * at the board's bootloader baud, and performs the ATmega32U4 1200 bps touch + re-enumeration when needed.
+     */
     suspend fun flashFirmwareToSelectedDevice(
         artifact: FirmwareArtifact,
         onStage: (String) -> Unit = {},
@@ -116,7 +197,13 @@ class AppGraph(
         val factory = serialTransportFactory
             ?: return AppResult.failure(AppError.Unsupported("usb_serial_transport"))
 
-        val registry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader()))
+        val board = BoardDefinitions.find(artifact.boardFqbn)
+        val flashSize = when (activeProjectDraft.value.boardOptions["FlashSize"]) {
+            "8MB" -> 8; "16MB" -> 16; "2MB" -> 2; else -> 4
+        } * 1024 * 1024
+        val registry = UploaderRegistry(
+            listOf(EspSerialUploader(md5 = md5, flashSizeBytes = flashSize), Stk500Uploader(), Stk500v2Uploader(), Avr109Uploader()),
+        )
         val uploader = when (val res = registry.resolve(artifact)) {
             is UploaderRegistry.Resolution.Supported -> res.uploader
             is UploaderRegistry.Resolution.UnsupportedProtocol ->
@@ -124,19 +211,32 @@ class AppGraph(
             is UploaderRegistry.Resolution.NoUploaderForProtocol ->
                 return AppResult.failure(AppError.Unsupported("uploader_${res.protocol.name.lowercase()}"))
         }
+        val isEsp = uploader.protocol == UploadProtocol.ESP_SERIAL
+        val bootBaud = if (isEsp) 115_200 else artifact.uploadSpeed ?: board?.upload?.speed ?: 115_200
+        val options = UploadOptions(baudRate = if (isEsp) artifact.uploadSpeed ?: 921_600 else bootBaud)
 
-        val transport = factory(device.deviceName)
+        // The serial monitor holds the port; release it so the uploader can claim the interface.
+        runCatching { _activeSerialMonitor.value.disconnect() }
+
+        var targetName = device.deviceName
+        if (uploader.protocol == UploadProtocol.AVR_AVR109) {
+            onStage("1200 bps touch: resetting ${device.label} into its bootloader…")
+            targetName = touchAndAwaitBootloader(device.deviceName, factory)
+                ?: return AppResult.failure(AppError.Device(DeviceKind.NOT_FOUND, "Bootloader port did not appear. Double-tap RESET and retry."))
+        }
+
+        val transport = factory(targetName)
         return try {
-            onStage("Opening USB CDC-ACM (${device.label})…")
-            val opened = transport.open(SerialSettings.DEFAULT)
+            onStage("Opening USB serial (${device.label}) @ $bootBaud baud…")
+            val opened = transport.open(SerialSettings(bootBaud, 8, Parity.NONE, StopBits.ONE))
             if (opened is AppResult.Failure) return opened
 
-            val result = uploader.upload(transport, artifact, UploadOptions()) { event ->
+            val result = uploader.upload(transport, artifact, options) { event ->
                 when (event) {
                     is UploadEvent.Started -> onStage("Starting ${event.protocol.displayName} (${event.totalBytes} B)…")
                     UploadEvent.Handshaking -> onStage("Syncing bootloader…")
                     is UploadEvent.Progress -> onStage("Flashing ${(event.fraction * 100).toInt()}% (${event.sentBytes}/${event.totalBytes} B)…")
-                    UploadEvent.Verifying -> onStage("Verifying flash checksum…")
+                    UploadEvent.Verifying -> onStage("Verifying flash…")
                     UploadEvent.Rebooting -> onStage("Rebooting board…")
                     is UploadEvent.Succeeded -> onStage("Flashed ${event.bytesSent} bytes")
                     is UploadEvent.Failed -> onStage("Failed: ${event.error.code}")
@@ -150,6 +250,34 @@ class AppGraph(
         } finally {
             runCatching { transport.close() }
         }
+    }
+
+    /**
+     * ATmega32U4 bootloader entry: open at 1200 baud and close (Caterina watches for this), then wait for the
+     * bootloader to enumerate as a new USB device and ask for permission on it. Returns its device name.
+     */
+    private suspend fun touchAndAwaitBootloader(deviceName: String, factory: (String) -> SerialTransport): String? {
+        val before = usbHub.currentDevices.value.map { it.name }.toSet()
+        val touch = factory(deviceName)
+        runCatching {
+            touch.open(SerialSettings(1200, 8, Parity.NONE, StopBits.ONE))
+            delay(100)
+        }
+        runCatching { touch.close() }
+        repeat(BOOTLOADER_WAIT_STEPS) {
+            delay(250)
+            val candidate = usbHub.currentDevices.value.firstOrNull { it.name !in before }
+            if (candidate != null) {
+                if (!candidate.hasPermission) usbHub.requestPermission(candidate)
+                repeat(BOOTLOADER_WAIT_STEPS) {
+                    if (usbHub.find(candidate.name)?.hasPermission == true) return candidate.name
+                    delay(250)
+                }
+                return null
+            }
+        }
+        // Some hosts keep the same device node; fall back to it.
+        return usbHub.find(deviceName)?.name
     }
 
     /** Demo/offline build workflow (MI-118). */
@@ -308,7 +436,8 @@ class AppGraph(
 
     /** Board catalog (MI-042 / MI-042f). */
     val boardRepository: BoardRepository by lazy {
-        val api = boardApiOverride ?: boardApiBaseUrl?.let { KtorBoardApi.create(it) } ?: DemoBoardApi()
+        // Offline-first: the 18 built-in boards are always listed; backend boards are merged in when reachable.
+        val api = boardApiOverride ?: OfflineFirstBoardApi(boardApiBaseUrl?.let { KtorBoardApi.create(it) })
         val cache = boardCacheOverride ?: database?.let { SqlDelightBoardCache(it) } ?: InMemoryBoardCache()
         BoardRepository(api, cache)
     }
@@ -330,8 +459,9 @@ class AppGraph(
      */
     fun seedOfflineCatalogIfEmpty() {
         val db = database
-        if (db != null && db.boardQueries.count().executeAsOne() == 0L) {
-            SqlDelightBoardCache(db).saveAll(DemoBoardApi.defaultBoards())
+        val builtIn = BoardDefinitions.catalogBoards()
+        if (db != null && db.boardQueries.count().executeAsOne() < builtIn.size) {
+            SqlDelightBoardCache(db).saveAll(builtIn)
         }
         if (libraryCache.readAll().isEmpty()) {
             libraryCache.replaceAll(DemoLibraryApi.defaultLibraries())
@@ -451,6 +581,8 @@ class AppGraph(
         const val PREF_ONBOARDING_COMPLETED = "ui.onboarding_completed"
         const val PREF_LANGUAGE = "ui.language"
         const val PREF_BOARD_FQBN = "workspace.board_fqbn"
+        const val PREF_BUILD_OFFLINE = "build.prefer_offline"
+        const val BOOTLOADER_WAIT_STEPS = 40
         const val PREF_PROJECTS_REGISTRY = "workspace.projects_json"
         const val PREF_PROFILE_NAME = "profile.display_name"
         const val PREF_PROFILE_USERNAME = "profile.username"

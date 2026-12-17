@@ -24,6 +24,9 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
         }
+        androidMain.dependencies {
+            implementation(libs.usb.serial.android) // CH340 / CP210x / FTDI / PL2303 / CDC drivers
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.core)

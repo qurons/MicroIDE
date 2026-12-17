@@ -20,6 +20,7 @@ kotlin {
         commonMain.dependencies {
             implementation(projects.core.common)
             implementation(projects.feature.usb)
+            api(projects.feature.catalog) // offline BoardDefinitions (exposed by ToolchainProvider)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)

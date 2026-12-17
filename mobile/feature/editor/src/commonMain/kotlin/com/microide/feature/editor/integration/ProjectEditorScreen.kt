@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,10 +68,33 @@ fun ProjectEditorScreen(
     onRunBuild: (() -> Unit)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    // Unsaved buffers of every tab opened in this editor session, keyed by path. Survives tab switches
+    // (the call site stays the same when the route's path is replaced), so edits are never lost or mixed.
+    val drafts = remember { mutableMapOf<String, String>() }
     val controller = remember(path) { engine.createController() }
     val binding = remember(path, controller) { EditorFileBinding(store, controller, path) }
     var dirty by remember(path) { mutableStateOf(false) }
     var message by remember(path) { mutableStateOf<String?>(null) }
+
+    /** Remembers the current tab's unsaved text before leaving it. */
+    fun stashCurrentDraft() {
+        binding.onEditorChanged()
+        if (binding.hasUnsavedChanges()) drafts[path.pathString] = controller.currentText()
+        else drafts.remove(path.pathString)
+    }
+
+    /** Writes every unsaved tab (current + stashed) to disk; used before Run/Build. */
+    fun saveAllTabs() {
+        binding.onEditorChanged()
+        if (binding.hasUnsavedChanges()) binding.save()
+        drafts.remove(path.pathString)
+        val iterator = drafts.entries.iterator()
+        while (iterator.hasNext()) {
+            val (draftPath, text) = iterator.next()
+            if (store.write(FilePath.of(draftPath), text) is FileResult.Ok) iterator.remove()
+        }
+        dirty = binding.hasUnsavedChanges()
+    }
 
     val openTabs = remember(path) {
         val tree = (store.tree() as? FileResult.Ok)?.value.orEmpty()
@@ -82,6 +106,7 @@ fun ProjectEditorScreen(
         controller.setTheme(if (darkTheme) EditorTheme.DARK else EditorTheme.LIGHT)
         val content = (store.read(path) as? FileResult.Ok)?.value ?: ""
         binding.open(content)
+        drafts[path.pathString]?.let { draft -> binding.restoreDraft(draft) }
         dirty = binding.hasUnsavedChanges()
     }
     LaunchedEffect(darkTheme) {
@@ -118,7 +143,11 @@ fun ProjectEditorScreen(
                     EditorIconAction(
                         icon = if (onOpenFiles != null) EditorActionIcons.Folder else EditorActionIcons.Back,
                         contentDescription = if (onOpenFiles != null) strings.filesBtn else strings.back,
-                        onClick = { (onOpenFiles ?: onBack).invoke() },
+                        onClick = {
+                            // Leaving the editor drops the in-memory tab buffers, so persist them first.
+                            saveAllTabs()
+                            (onOpenFiles ?: onBack).invoke()
+                        },
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -157,8 +186,12 @@ fun ProjectEditorScreen(
                             MaterialTheme.colorScheme.outlineVariant
                         },
                         onClick = {
+                            binding.onEditorChanged()
                             when (val result = binding.save()) {
-                                is FileResult.Ok -> message = strings.savedMsg
+                                is FileResult.Ok -> {
+                                    drafts.remove(path.pathString)
+                                    message = strings.savedMsg
+                                }
                                 is FileResult.Err -> message = "${result.error}"
                             }
                             dirty = binding.hasUnsavedChanges()
@@ -173,8 +206,7 @@ fun ProjectEditorScreen(
                             borderColor = MaterialTheme.colorScheme.primary,
                             iconSize = 15.dp,
                             onClick = {
-                                binding.save()
-                                dirty = binding.hasUnsavedChanges()
+                                saveAllTabs()
                                 onRunBuild()
                             },
                         )
@@ -197,7 +229,12 @@ fun ProjectEditorScreen(
             openTabs.forEach { tabPath ->
                 val isActive = tabPath.pathString == path.pathString
                 Surface(
-                    onClick = { if (!isActive) onOpenFile?.invoke(tabPath) },
+                    onClick = {
+                        if (!isActive) {
+                            stashCurrentDraft()
+                            onOpenFile?.invoke(tabPath)
+                        }
+                    },
                     color = if (isActive) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(9.dp),
                     border = BorderStroke(
@@ -217,7 +254,7 @@ fun ProjectEditorScreen(
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (isActive && dirty) {
+                        if ((isActive && dirty) || (!isActive && drafts.containsKey(tabPath.pathString))) {
                             Box(
                                 Modifier
                                     .size(7.dp)
@@ -233,7 +270,11 @@ fun ProjectEditorScreen(
 
         // 3. Sora Code Editor Canvas
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            engine.Content(controller, Modifier.fillMaxSize())
+            // key(path): native editor views (Sora AndroidView) are created once per composition slot, so
+            // without a key the new tab's controller never attaches and every tab shows the first file.
+            key(path.pathString) {
+                engine.Content(controller, Modifier.fillMaxSize())
+            }
         }
 
         // 4. Diagnostics & Status Strip

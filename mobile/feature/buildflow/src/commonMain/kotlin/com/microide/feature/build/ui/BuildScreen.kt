@@ -47,32 +47,42 @@ import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
 import com.microide.core.common.result.AppResult
-import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.BuildLockedDependency
-import com.microide.feature.build.workflow.BuildWorkflow
+import com.microide.feature.build.workflow.BuildEngine
+import com.microide.feature.build.workflow.BuildRequest
 import com.microide.feature.build.workflow.BuildWorkflowState
 import com.microide.feature.usb.upload.FirmwareArtifact
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Obsidian Studio Cloud Build & Flash Pipeline screen (MI-118):
- * Board selector pills, 4-step visual build pipeline, dark SSE log console well,
- * artifact metadata & upload plan card.
+ * Obsidian Studio Build & Flash Pipeline screen (MI-118 + offline build spec):
+ * Offline/Cloud mode switch, board selector, 4-step visual build pipeline, dark log console well,
+ * artifact metadata, memory usage & upload plan card. Renders any [BuildEngine] — the cloud
+ * [com.microide.feature.build.workflow.BuildWorkflow] or the on-device
+ * [com.microide.feature.build.local.LocalBuildOrchestrator].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildScreen(
-    workflow: BuildWorkflow,
+    workflow: BuildEngine,
     onBack: () -> Unit,
     lockedDependencies: List<BuildLockedDependency> = emptyList(),
     selectedDeviceLabel: String? = null,
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
+    /** Board chosen in [boardSelector]; when null the legacy two-board pills are shown. */
+    selectedBoardFqbn: String? = null,
+    boardOptions: Map<String, String> = emptyMap(),
+    boardSelector: (@Composable () -> Unit)? = null,
+    /** Shows the Offline / Cloud switch when non-null. */
+    onOfflineModeChange: ((Boolean) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state by workflow.state.collectAsState()
     var board by remember { mutableStateOf(BOARDS.first()) }
+    var buildJob by remember { mutableStateOf<Job?>(null) }
     var flashing by remember { mutableStateOf(false) }
     var flashStatus by remember { mutableStateOf<String?>(null) }
     val busy = state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running
@@ -92,9 +102,12 @@ fun BuildScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = {
                     Column {
-                        Text(strings.cloudBuildTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            strings.cloudBuildSubtitle,
+                            if (workflow.isOffline) strings.offlineBuildTitle else strings.cloudBuildTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            if (workflow.isOffline) strings.offlineBuildSubtitle else strings.cloudBuildSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -127,7 +140,35 @@ fun BuildScreen(
                 .padding(bottom = bottomPadding.calculateBottomPadding() + 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Board Target Pills
+            if (onOfflineModeChange != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(true to strings.buildModeOffline, false to strings.buildModeCloud).forEach { (offline, label) ->
+                        val selected = workflow.isOffline == offline
+                        Surface(
+                            onClick = { if (!busy && !selected) onOfflineModeChange(offline) },
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (boardSelector != null) {
+                boardSelector()
+            } else {
+            // Board Target Pills (legacy, when no selector is supplied)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,6 +195,7 @@ fun BuildScreen(
                         )
                     }
                 }
+            }
             }
 
             if (lockedDependencies.isNotEmpty()) {
@@ -224,18 +266,33 @@ fun BuildScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     onClick = {
-                        scope.launch {
-                            val key = "mobile-$board-${EpochClock.System.nowMillis()}"
-                            workflow.start(board, "project/sketch.ino", key, lockedDependencies)
+                        flashStatus = null
+                        buildJob = scope.launch {
+                            workflow.build(
+                                BuildRequest(
+                                    boardFqbn = selectedBoardFqbn ?: board,
+                                    boardOptions = boardOptions,
+                                    lockedDependencies = lockedDependencies,
+                                ),
+                            )
                         }
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) {
-                    Text(if (busy) strings.compilingFirmware else strings.startCloudBuild, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        when {
+                            busy -> strings.compilingFirmware
+                            workflow.isOffline -> strings.startOfflineBuild
+                            else -> strings.startCloudBuild
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
                 if (busy) {
                     OutlinedButton(
-                        onClick = { scope.launch { workflow.cancel() } },
+                        onClick = {
+                            if (workflow.isOffline) buildJob?.cancel() else scope.launch { workflow.cancel() }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(48.dp),
                     ) {
@@ -319,7 +376,19 @@ private fun PipelineStepperCard(
                     }
                 }
             }
-            if (state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running) {
+            val running = state as? BuildWorkflowState.Running
+            if (running?.percent != null) {
+                Text(
+                    "${running.stage ?: ""} · ${running.percent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LinearProgressIndicator(
+                    progress = { running.percent / 100f },
+                    modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                )
+            } else if (state is BuildWorkflowState.Submitting || state is BuildWorkflowState.Running) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
             }
             if (state is BuildWorkflowState.Succeeded) {
@@ -340,6 +409,14 @@ private fun PipelineStepperCard(
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
+                        state.memorySummary?.let { summary ->
+                            Text(
+                                summary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                         if (state.artifact != null && onFlash != null) {
                             Button(
                                 enabled = !flashing,
@@ -409,7 +486,7 @@ private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
         ) {
             item {
                 Text(
-                    "[build:${state.buildId}] streaming SSE logs…",
+                    if (state.stage != null) "[build:${state.buildId}] ${state.stage}…" else "[build:${state.buildId}] streaming SSE logs…",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = Color(0xFF38BDF8),
@@ -424,22 +501,35 @@ private fun ConsoleContent(state: BuildWorkflowState, strings: AppStrings) {
                 )
             }
         }
-        is BuildWorkflowState.Succeeded -> Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
+        is BuildWorkflowState.Succeeded -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                "[done] ✓ Compilation succeeded (${state.artifactSize} bytes)",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = Color(0xFF4ADE80),
-            )
-            Text(
-                "[flash] ${state.uploadPlan}",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = Color(0xFFCBD5E1),
-            )
+            items(state.logs) { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF94A3B8),
+                )
+            }
+            item {
+                Text(
+                    "[done] ✓ Compilation succeeded (${state.artifactSize} bytes)",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF4ADE80),
+                )
+            }
+            item {
+                Text(
+                    "[flash] ${state.uploadPlan}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFFCBD5E1),
+                )
+            }
         }
         is BuildWorkflowState.Failed -> LazyColumn(
             modifier = Modifier.fillMaxSize(),

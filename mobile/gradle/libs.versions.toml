@@ -12,6 +12,7 @@ androidx-activity-compose = "1.12.4"
 sora-editor = "0.24.7"
 sqldelight = "2.4.1" # MI-014: KMP SQL database, Maven Central, no KSP (see ADR-0010)
 ktor = "3.1.1" # MI-042 follow-up: Ktor HTTP client for BoardApi (Maven Central, KMP)
+usb-serial = "3.12.0" # CH340/CP210x/FTDI/CDC USB-serial drivers (JitPack only, MIT)
 
 android-compileSdk = "37" # Sora Editor 0.24.7 AAR metadata requires >= 37 (MI-030)
 android-targetSdk = "36"
@@ -44,6 +45,7 @@ ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "kto
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+usb-serial-android = { module = "com.github.mik3y:usb-serial-for-android", version.ref = "usb-serial" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

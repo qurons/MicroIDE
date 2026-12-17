@@ -21,7 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Reject committed secrets or keystores
         run: |
-          if git ls-files | grep -E '(^|/)\.env($|\.)|\.(jks|keystore|p12|pem|key)$'; then
+          # Committed templates such as infra/.env.example hold no secrets and are allowed.
+          if git ls-files | grep -E '(^|/)\.env($|\.)|\.(jks|keystore|p12|pem|key)$' | grep -vE '(^|/)\.env\.example$'; then
             echo "ERROR: Secret/keystore file is tracked in git!"
             exit 1
           fi
@@ -61,6 +62,13 @@ jobs:
       - name: Run KMP Android host tests and assemble Debug + Release APKs
         working-directory: mobile
         run: ./gradlew testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleRelease --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: microide-debug-apk
+          path: mobile/androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   mobile-ios:
     name: Mobile iOS KMP Tests & Framework Link
@@ -72,6 +80,14 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      # The runner's default Xcode is older than the SDK Compose/Skiko binaries are built against
+      # (link fails with "framework 'UIUtilities' not found"), so use the newest installed Xcode.
+      - name: Select newest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
       - name: Run iOS simulator tests and link MicroIdeShared.framework
         working-directory: mobile
         run: ./gradlew :core:common:iosSimulatorArm64Test :feature:files:iosSimulatorArm64Test :shared:linkDebugFrameworkIosSimulatorArm64 --no-daemon
@@ -93,7 +109,7 @@ jobs:
       - name: Build worker container image
         run: docker build -t microide-build-worker:ci-${{ github.sha }} build-worker
       - name: Scan worker container image for Critical/High CVEs (MI-152 WKR-SEC-01)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: microide-build-worker:ci-${{ github.sha }}
           severity: CRITICAL,HIGH

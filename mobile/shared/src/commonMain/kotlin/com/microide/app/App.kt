@@ -44,6 +44,9 @@ import com.microide.core.common.time.EpochClock
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.ui.BuildScreen
 import com.microide.feature.catalog.BoardBrowserScreen
+import com.microide.feature.catalog.BoardConfig
+import com.microide.feature.catalog.boards.BoardSelector
+import com.microide.feature.catalog.boards.toCatalogBoard
 import com.microide.feature.catalog.library.LibraryManagerScreen
 import com.microide.feature.editor.engine.platformEditorEngines
 import com.microide.feature.editor.integration.ProjectEditorScreen
@@ -66,8 +69,9 @@ import com.microide.feature.usb.monitor.SerialMonitorScreen
 fun App(
     graph: AppGraph = remember { AppGraph() },
     onDarkThemeChanged: (Boolean) -> Unit = {},
+    /** Hoisted so the platform (Android BackHandler) can pop the same back stack the shell renders. */
+    navigator: Navigator = remember { Navigator() },
 ) {
-    val navigator = remember { Navigator() }
     val systemDark = isSystemInDarkTheme()
     var showOnboarding by remember(graph) { mutableStateOf(!graph.isOnboardingCompleted()) }
     var themeMode by remember(graph) { mutableStateOf(graph.readThemeMode()) }
@@ -267,6 +271,7 @@ private fun ObsidianShell(
                     )
                 }
                 Route.UsbLab -> UsbLabScreen(
+                    sharedSource = graph.usbHub,
                     onBack = { navigator.back() },
                     strings = strings,
                     onConnectSerial = { dev ->
@@ -292,9 +297,23 @@ private fun ObsidianShell(
                     val selectedUsb by graph.selectedUsbDevice.collectAsState()
                     val locked = deps.lockfile?.packages.orEmpty()
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
-                    val activeWorkflow = remember(sessionActive) { graph.activeBuildWorkflow() }
+                    val preferOffline by graph.preferOfflineBuild.collectAsState()
+                    val draft by graph.activeProjectDraft.collectAsState()
+                    val activeEngine = remember(sessionActive, preferOffline) { graph.activeBuildEngine() }
+                    val boardFqbn = draft.boardFqbn ?: "arduino:avr:uno"
                     BuildScreen(
-                        workflow = activeWorkflow,
+                        workflow = activeEngine,
+                        selectedBoardFqbn = boardFqbn,
+                        boardOptions = draft.boardOptions,
+                        boardSelector = {
+                            BoardSelector(
+                                selectedFqbn = boardFqbn,
+                                onBoardSelected = { definition ->
+                                    graph.applyBoardConfig(BoardConfig.fromBoard(definition.toCatalogBoard()))
+                                },
+                            )
+                        },
+                        onOfflineModeChange = if (graph.localBuildEngine != null) graph::setPreferOfflineBuild else null,
                         onBack = { navigator.back() },
                         lockedDependencies = locked,
                         selectedDeviceLabel = selectedUsb?.label,
