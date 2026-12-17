@@ -8,12 +8,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * In-memory emulator of the Espressif serial ROM bootloader (MI-124 test double). It decodes each SLIP
- * request, validates the flash-block checksum the uploader computed, and emits the correct SLIP response so
- * the whole `sync → flash_begin → flash_write* → flash_end` sequence runs without hardware. Failure modes
- * (no SYNC reply, non-zero flash-write status) let tests exercise the error paths.
- *
- * Wire format mirrors [EspSerialUploader]: request header 16 bytes, response header 12 bytes.
+ * In-memory emulator of the real Espressif ESP32-S3 serial ROM bootloader (`esptool.py` wire format).
+ * Validates leading/trailing SLIP `0xC0` delimiters, 8-byte `<BBHI` headers, 36-byte SYNC payload
+ * (`07 07 12 20 55*32`), `SPI_ATTACH`, `FLASH_BEGIN`, `FLASH_DATA` XOR checksums, `FLASH_END`, and DTR/RTS reset.
  */
 class FakeEspDevice(
     private val failSync: Boolean = false,
@@ -28,9 +25,20 @@ class FakeEspDevice(
     override suspend fun open(settings: SerialSettings): AppResult<Unit> = AppResult.success(Unit)
     override suspend fun close() = Unit
 
+    val controlLineHistory = mutableListOf<Pair<Boolean, Boolean>>()
+
+    override suspend fun setControlLines(dtr: Boolean, rts: Boolean): AppResult<Unit> {
+        controlLineHistory.add(dtr to rts)
+        return AppResult.success(Unit)
+    }
+
     var syncCount = 0
         private set
+    var spiAttachCount = 0
+        private set
     var beginCount = 0
+        private set
+    var flashOffset = -1
         private set
     var writeCount = 0
         private set
@@ -38,61 +46,77 @@ class FakeEspDevice(
         private set
     var totalBytesWritten = 0
         private set
-    var flashHandle = 0
-        private set
     var sawReboot = false
         private set
     var lastChecksumValid = true
         private set
 
-    override suspend fun write(bytes: ByteArray): AppResult<Unit> {
-        val packet = SlipCodec.decodeRaw(bytes)
-        if (packet.size < 16) return AppResult.success(Unit)
-        val op = packet[1].toInt() and 0xFF
-        val requestChecksum = packet.readIntAt(8)
-        val data = packet.copyOfRange(16, packet.size)
+    private val decoder = SlipCodec.Decoder()
 
-        when (op) {
-            OP_SYNC -> {
-                syncCount++
-                if (!failSync) respond(OP_SYNC, value = 0x07, status = 0)
-                // failSync: emit nothing → uploader retries then reports not-responding
-            }
-            OP_FLASH_BEGIN -> {
-                beginCount++
-                flashHandle = 0x1234
-                respond(OP_FLASH_BEGIN, flashHandle, 0)
-            }
-            OP_FLASH_WRITE -> {
-                writeCount++
-                val chunk = if (data.size > 16) data.copyOfRange(16, data.size) else ByteArray(0)
-                totalBytesWritten += chunk.size
-                lastChecksumValid = requestChecksum == xorChecksum(chunk)
-                respond(OP_FLASH_WRITE, chunk.size, failWriteStatus)
-            }
-            OP_FLASH_END -> {
-                endCount++
-                sawReboot = data.isNotEmpty() && data.readIntAt(0) == 1
-                respond(OP_FLASH_END, 0, 0)
+    override suspend fun write(bytes: ByteArray): AppResult<Unit> {
+        for (packet in decoder.feed(bytes)) {
+            if (packet.size < 8) continue
+            val op = packet[1].toInt() and 0xFF
+            val requestChecksum = packet.readIntAt(4)
+            val data = packet.copyOfRange(8, packet.size)
+
+            when (op) {
+                OP_SYNC -> {
+                    syncCount++
+                    val validSync = data.size == 36 &&
+                        data[0] == 0x07.toByte() &&
+                        data[1] == 0x07.toByte() &&
+                        data[2] == 0x12.toByte() &&
+                        data[3] == 0x20.toByte() &&
+                        data.drop(4).all { it == 0x55.toByte() }
+                    if (!failSync && validSync) {
+                        respond(OP_SYNC, value = 0x07, status = 0)
+                    }
+                }
+                OP_SPI_ATTACH -> {
+                    spiAttachCount++
+                    respond(OP_SPI_ATTACH, value = 0, status = 0)
+                }
+                OP_FLASH_BEGIN -> {
+                    beginCount++
+                    if (data.size >= 16) flashOffset = data.readIntAt(12)
+                    respond(OP_FLASH_BEGIN, value = 0, status = 0)
+                }
+                OP_FLASH_DATA -> {
+                    writeCount++
+                    val chunk = if (data.size > 16) data.copyOfRange(16, data.size) else ByteArray(0)
+                    totalBytesWritten += chunk.size
+                    lastChecksumValid = requestChecksum == xorChecksum(chunk)
+                    respond(OP_FLASH_DATA, value = chunk.size, status = failWriteStatus)
+                }
+                OP_FLASH_END -> {
+                    endCount++
+                    // esptool spec: 0 = reboot to app, 1 = stay in bootloader
+                    sawReboot = data.size >= 4 && data.readIntAt(0) == 0
+                    respond(OP_FLASH_END, value = 0, status = 0)
+                }
             }
         }
         return AppResult.success(Unit)
     }
 
-    private fun respond(op: Int, value: Int, status: Int, data: ByteArray = ByteArray(0)) {
-        val header = ByteArray(12)
+    private fun respond(op: Int, value: Int, status: Int) {
+        // ESP32-S3 ROM response: 8-byte header + 4-byte status trailer [status, err, 0, 0]
+        val trailer = byteArrayOf((status and 0xFF).toByte(), if (status != 0) 0x05 else 0x00, 0x00, 0x00)
+        val header = ByteArray(8)
         header[0] = 0x01
         header[1] = op.toByte()
-        header.writeShortAt(2, data.size)
+        header.writeShortAt(2, trailer.size)
         header.writeIntAt(4, value)
-        header.writeIntAt(8, status)
-        _incoming.tryEmit(SlipCodec.encode(header + data))
+        val framed = byteArrayOf(SlipCodec.END) + SlipCodec.encode(header + trailer)
+        _incoming.tryEmit(framed)
     }
 
     private companion object {
         const val OP_FLASH_BEGIN = 0x02
-        const val OP_FLASH_WRITE = 0x03
-        const val OP_FLASH_END = 0x05
+        const val OP_FLASH_DATA = 0x03
+        const val OP_FLASH_END = 0x04
         const val OP_SYNC = 0x08
+        const val OP_SPI_ATTACH = 0x0D
     }
 }

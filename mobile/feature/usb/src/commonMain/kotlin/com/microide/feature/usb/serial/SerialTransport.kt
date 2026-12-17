@@ -23,6 +23,9 @@ interface SerialTransport {
     /** Write bytes to the device. Fails with [DeviceKind.NOT_FOUND] when not open. */
     suspend fun write(bytes: ByteArray): AppResult<Unit>
 
+    /** Toggle hardware modem control lines (DTR/RTS) for ESP32/Arduino auto-reset into bootloader mode. */
+    suspend fun setControlLines(dtr: Boolean, rts: Boolean): AppResult<Unit> = AppResult.success(Unit)
+
     /** Received bytes, emitted as they arrive; completes on [close]. */
     val incoming: Flow<ByteArray>
 

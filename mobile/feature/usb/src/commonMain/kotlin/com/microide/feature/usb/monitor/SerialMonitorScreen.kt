@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
+import com.microide.core.common.result.AppError
 import com.microide.feature.usb.UsbActionIcons
 import com.microide.feature.usb.UsbIconChip
 import com.microide.feature.usb.serial.LineEnding
@@ -321,7 +322,16 @@ private fun StatusLine(ui: SerialMonitorUiState) {
 @Composable
 private fun LogList(ui: SerialMonitorUiState, strings: AppStrings) {
     if (ui.entries.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(14.dp)) {
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (ui.status == MonitorStatus.ERROR && ui.error != null) {
+                val detail = (ui.error as? AppError.Device)?.detail ?: ui.error.code
+                Text(
+                    "[error] Serial port error: $detail",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFFFB7185),
+                )
+            }
             Text(
                 strings.serialListeningHint,
                 style = MaterialTheme.typography.bodySmall,

@@ -93,6 +93,8 @@ fun BuildScreen(
     session: BuildSessionState = remember { BuildSessionState() },
     actionScope: CoroutineScope = rememberCoroutineScope(),
     workflowProvider: () -> BuildWorkflow = { workflow },
+    isCloudSignedIn: Boolean = true,
+    onOpenProfile: (() -> Unit)? = null,
     onRefreshAuth: (suspend () -> Boolean)? = null,
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
@@ -224,6 +226,43 @@ fun BuildScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+            }
+
+            // 1b. Clear notice when not signed in to MicroIDE Cloud (so user knows 2048B demo build is not real firmware)
+            if (!useOfflineMode && !isCloudSignedIn) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Demo mode (2 KB stub). Sign in on Profile for real cloud firmware.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        if (onOpenProfile != null) {
+                            Surface(
+                                onClick = onOpenProfile,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Text(
+                                    text = strings.dockHub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
                 }

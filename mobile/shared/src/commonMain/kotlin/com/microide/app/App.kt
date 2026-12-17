@@ -320,6 +320,8 @@ private fun ObsidianShell(
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
                     LaunchedEffect(sessionActive) { graph.activeBuildWorkflow() }
                     val activeWorkflow by graph.activeBuildWorkflowFlow.collectAsState()
+                    val isRealCloudSession = sessionActive &&
+                        graph.tokenStore.read()?.accessToken?.startsWith("demo-local-") != true
                     BuildScreen(
                         workflow = activeWorkflow,
                         onBack = { navigator.back() },
@@ -336,6 +338,8 @@ private fun ObsidianShell(
                         session = graph.buildSession,
                         actionScope = graph.workspaceScope,
                         workflowProvider = { graph.activeBuildWorkflow() },
+                        isCloudSignedIn = isRealCloudSession,
+                        onOpenProfile = { navigator.switchTab(Route.Hub(2)) },
                         onRefreshAuth = { graph.refreshSessionIfPossible() },
                         strings = strings,
                         onFlashFirmware = { artifact, onStage ->

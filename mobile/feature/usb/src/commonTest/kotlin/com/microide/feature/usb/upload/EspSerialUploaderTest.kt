@@ -21,15 +21,18 @@ class EspSerialUploaderTest {
         device.open(SerialSettings.DEFAULT)
         val events = mutableListOf<UploadEvent>()
 
-        val result = EspSerialUploader().upload(device, artifact, UploadOptions(chunkSize = 1024)) { events.add(it) }
+        val result = EspSerialUploader(sleep = {}).upload(device, artifact, UploadOptions(chunkSize = 1024)) { events.add(it) }
 
         assertIs<UploadResult.Success>(result)
         assertEquals(5000, result.bytesSent)
         assertEquals(1, device.syncCount)
+        assertEquals(1, device.spiAttachCount)
         assertEquals(1, device.beginCount)
-        assertEquals(5, device.writeCount) // 1024*4 + 904
+        assertEquals(0x10000, device.flashOffset)
+        assertEquals(5, device.writeCount) // 5 padded 1024B blocks
         assertEquals(1, device.endCount)
-        assertEquals(5000, device.totalBytesWritten)
+        assertEquals(5 * 1024, device.totalBytesWritten)
+        assertTrue(device.controlLineHistory.isNotEmpty())
         assertTrue(device.sawReboot)
         assertTrue(device.lastChecksumValid)
 
@@ -43,11 +46,11 @@ class EspSerialUploaderTest {
 
     @Test
     fun flashWriteStatusErrorFailsUpload() = runTest(UnconfinedTestDispatcher()) {
-        val device = FakeEspDevice(failWriteStatus = 0xFFFF)
+        val device = FakeEspDevice(failWriteStatus = 1)
         device.open(SerialSettings.DEFAULT)
         val events = mutableListOf<UploadEvent>()
 
-        val result = EspSerialUploader().upload(device, artifact, UploadOptions(chunkSize = 1024)) { events.add(it) }
+        val result = EspSerialUploader(sleep = {}).upload(device, artifact, UploadOptions(chunkSize = 1024)) { events.add(it) }
 
         assertIs<UploadResult.Failure>(result)
         assertIs<UploadEvent.Failed>(events.last())
@@ -60,7 +63,7 @@ class EspSerialUploaderTest {
         device.open(SerialSettings.DEFAULT)
         val events = mutableListOf<UploadEvent>()
 
-        val result = EspSerialUploader().upload(device, artifact, UploadOptions()) { events.add(it) }
+        val result = EspSerialUploader(sleep = {}).upload(device, artifact, UploadOptions()) { events.add(it) }
 
         assertIs<UploadResult.Failure>(result)
         assertIs<UploadEvent.Failed>(events.last())
@@ -72,7 +75,7 @@ class EspSerialUploaderTest {
     fun emptyArtifactFailsBeforeSync() = runTest(UnconfinedTestDispatcher()) {
         val device = FakeEspDevice()
         device.open(SerialSettings.DEFAULT)
-        val result = EspSerialUploader()
+        val result = EspSerialUploader(sleep = {})
             .upload(device, FirmwareArtifact("esp32:esp32:esp32s3", "empty.bin", ByteArray(0)), UploadOptions()) { }
         assertIs<UploadResult.Failure>(result)
         assertEquals(0, device.syncCount)
