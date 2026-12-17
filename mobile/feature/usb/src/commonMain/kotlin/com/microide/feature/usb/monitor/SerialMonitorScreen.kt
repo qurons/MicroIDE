@@ -51,6 +51,7 @@ import com.microide.feature.usb.UsbActionIcons
 import com.microide.feature.usb.UsbIconChip
 import com.microide.feature.usb.serial.LineEnding
 import com.microide.feature.usb.serial.SerialSettings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -66,16 +67,20 @@ fun SerialMonitorScreen(
     transportLabel: String = "Demo Loopback",
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onOpenDevices: (() -> Unit)? = null,
+    session: SerialSessionState = remember { SerialSessionState() },
+    connectionScope: CoroutineScope = rememberCoroutineScope(),
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val scope = rememberCoroutineScope()
     val ui: SerialMonitorUiState by monitor.state.collectAsState()
+    val sessionState by session.state.collectAsState()
 
-    LaunchedEffect(monitor) { monitor.connect(scope, SerialSettings.DEFAULT) }
+    // Connect on the app-scoped connectionScope only when disconnected, preserving baud rate & live RX across tab switches.
+    LaunchedEffect(monitor) {
+        if (!monitor.state.value.isConnected) {
+            monitor.connect(connectionScope, session.state.value.settings)
+        }
+    }
 
-    var txText by remember { mutableStateOf("") }
-    var txMode by remember { mutableStateOf(TxMode.TEXT) }
-    var lineEnding by remember { mutableStateOf(LineEnding.LF) }
     var showExport by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -149,7 +154,11 @@ fun SerialMonitorScreen(
                 displayMode = ui.displayMode,
                 paused = ui.paused,
                 strings = strings,
-                onBaud = { baud -> scope.launch { monitor.connect(scope, ui.settings.copy(baudRate = baud)) } },
+                onBaud = { baud ->
+                    val nextSettings = ui.settings.copy(baudRate = baud)
+                    session.updateSettings(nextSettings)
+                    connectionScope.launch { monitor.connect(connectionScope, nextSettings) }
+                },
                 onToggleMode = {
                     monitor.setDisplayMode(if (ui.displayMode == DisplayMode.ASCII) DisplayMode.HEX else DisplayMode.ASCII)
                 },
@@ -174,18 +183,19 @@ fun SerialMonitorScreen(
             StatusLine(ui)
 
             TxRow(
-                text = txText,
-                mode = txMode,
-                lineEnding = lineEnding,
+                text = sessionState.txText,
+                mode = sessionState.txMode,
+                lineEnding = sessionState.lineEnding,
                 enabled = ui.isConnected,
                 strings = strings,
-                onText = { txText = it },
-                onMode = { txMode = it },
-                onLineEnding = { lineEnding = it },
+                onText = { session.updateTxText(it) },
+                onMode = { session.updateTxMode(it) },
+                onLineEnding = { session.updateLineEnding(it) },
                 onSend = {
-                    if (txText.isNotEmpty()) {
-                        scope.launch { monitor.send(txText, txMode, lineEnding) }
-                        txText = ""
+                    val payload = sessionState.txText
+                    if (payload.isNotEmpty()) {
+                        connectionScope.launch { monitor.send(payload, sessionState.txMode, sessionState.lineEnding) }
+                        session.updateTxText("")
                     }
                 },
             )

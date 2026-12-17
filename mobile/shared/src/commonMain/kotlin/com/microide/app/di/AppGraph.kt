@@ -27,6 +27,7 @@ import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.api.KtorBuildApi
 import com.microide.feature.build.offline.OfflineBuildOrchestrator
 import com.microide.feature.build.offline.ToolchainRunner
+import com.microide.feature.build.ui.BuildSessionState
 import com.microide.feature.build.workflow.BuildWorkflow
 import com.microide.feature.catalog.BoardApi
 import com.microide.feature.catalog.BoardCache
@@ -44,6 +45,7 @@ import com.microide.feature.catalog.library.KtorLibraryApi
 import com.microide.feature.catalog.library.LibraryApi
 import com.microide.feature.catalog.library.LibraryRepository
 import com.microide.feature.catalog.library.ProjectLibraryManager
+import com.microide.feature.editor.integration.EditorSessionState
 import com.microide.feature.files.InMemoryProjectFileStore
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.project.PersistentProjectRepository
@@ -62,6 +64,7 @@ import com.microide.feature.usb.UsbDeviceSource
 import com.microide.feature.usb.catalog.UsbSerialChipsetCatalog
 import com.microide.feature.usb.model.UsbDeviceDescriptor
 import com.microide.feature.usb.monitor.SerialMonitor
+import com.microide.feature.usb.monitor.SerialSessionState
 import com.microide.feature.usb.serial.EchoLoopbackTransport
 import com.microide.feature.usb.serial.SerialSettings
 import com.microide.feature.usb.serial.SerialTransport
@@ -72,6 +75,9 @@ import com.microide.feature.usb.upload.UploadEvent
 import com.microide.feature.usb.upload.UploadOptions
 import com.microide.feature.usb.upload.UploadResult
 import com.microide.feature.usb.upload.UploaderRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,6 +106,14 @@ class AppGraph(
 ) {
     /** Application-scoped navigation stack (survives rotation & integrates with Android BackHandler). */
     val navigator: Navigator = Navigator()
+
+    /** App-scoped coroutine scope so Code, Build, Flash, and Serial jobs survive bottom-tab switches. */
+    val workspaceScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Persistent IDE workspace sessions shared across Code ↔ Build ↔ Serial tab switches. */
+    val editorSession: EditorSessionState = EditorSessionState()
+    val buildSession: BuildSessionState = BuildSessionState()
+    val serialSession: SerialSessionState = SerialSessionState()
 
     /** Offline local compilation orchestrator when a platform [ToolchainRunner] is injected. */
     val offlineOrchestrator: OfflineBuildOrchestrator? by lazy {
@@ -176,6 +190,14 @@ class AppGraph(
                 return AppResult.failure(AppError.Unsupported("uploader_${res.protocol.name.lowercase()}"))
         }
 
+        val monitor = _activeSerialMonitor.value
+        val wasRealSerialConnected = monitor.transport !is EchoLoopbackTransport && monitor.state.value.isConnected
+        val savedSerialSettings = monitor.state.value.settings
+        if (wasRealSerialConnected) {
+            onStage("Pausing Serial Monitor to release USB port…")
+            runCatching { monitor.disconnect() }
+        }
+
         val transport = factory(targetName)
         return try {
             onStage("Opening USB serial ($targetLabel)…")
@@ -212,6 +234,9 @@ class AppGraph(
             }
         } finally {
             runCatching { transport.close() }
+            if (wasRealSerialConnected) {
+                runCatching { monitor.connect(workspaceScope, savedSerialSettings) }
+            }
         }
     }
 
@@ -224,6 +249,7 @@ class AppGraph(
             is AppResult.Success -> {
                 tokenStore.save(res.value)
                 _sessionActive.value = true
+                activeBuildWorkflow()
                 true
             }
             is AppResult.Failure -> false
@@ -326,14 +352,37 @@ class AppGraph(
         _sessionActive.value = false
     }
 
-    /** Returns live Ktor-backed [BuildWorkflow] when signed in with real backend JWT, else offline demo workflow. */
+    private var cachedLiveWorkflowToken: String? = null
+    private var cachedLiveWorkflow: BuildWorkflow? = null
+    private val _activeBuildWorkflowFlow = MutableStateFlow(buildWorkflow)
+    val activeBuildWorkflowFlow: StateFlow<BuildWorkflow> = _activeBuildWorkflowFlow.asStateFlow()
+
+    /**
+     * Returns a persistent Ktor-backed [BuildWorkflow] when signed in with real backend JWT (reused across
+     * bottom-bar tab switches so running builds, logs, and compiled artifacts are never reset), else offline demo workflow.
+     */
     fun activeBuildWorkflow(): BuildWorkflow {
         val token = tokenStore.read()?.accessToken
-        return if (token != null && !token.startsWith(DEMO_TOKEN_PREFIX) && boardApiBaseUrl != null) {
-            buildWorkflow(token)
-        } else {
-            buildWorkflow
+        if (token == null || token.startsWith(DEMO_TOKEN_PREFIX) || boardApiBaseUrl == null) {
+            cachedLiveWorkflowToken = null
+            cachedLiveWorkflow = null
+            if (_activeBuildWorkflowFlow.value !== buildWorkflow) {
+                _activeBuildWorkflowFlow.value = buildWorkflow
+            }
+            return buildWorkflow
         }
+        val existing = cachedLiveWorkflow
+        if (existing != null && cachedLiveWorkflowToken == token) {
+            if (_activeBuildWorkflowFlow.value !== existing) {
+                _activeBuildWorkflowFlow.value = existing
+            }
+            return existing
+        }
+        val created = buildWorkflow(token)
+        cachedLiveWorkflowToken = token
+        cachedLiveWorkflow = created
+        _activeBuildWorkflowFlow.value = created
+        return created
     }
 
     fun buildWorkflow(bearerToken: String, apiOverride: BuildApi? = null): BuildWorkflow {

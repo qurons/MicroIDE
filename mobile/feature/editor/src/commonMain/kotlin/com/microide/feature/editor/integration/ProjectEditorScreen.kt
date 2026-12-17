@@ -26,8 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,11 +66,12 @@ fun ProjectEditorScreen(
     onOpenFiles: (() -> Unit)? = null,
     onOpenFile: ((FilePath) -> Unit)? = null,
     onRunBuild: (() -> Unit)? = null,
+    session: EditorSessionState = remember { EditorSessionState(path) },
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    // Per-file unsaved buffer cache so switching tabs immediately shows each file's distinct content
-    // and preserves unsaved edits while moving across main.ino, pins.h, microide.json, etc.
-    val unsavedBuffers = remember { mutableStateMapOf<String, String>() }
+    // Workspace-scoped unsaved buffer cache so switching file tabs OR bottom-bar tabs (Code/Build/Serial)
+    // immediately preserves each file's distinct content and unsaved edits.
+    val unsavedBuffers by session.unsavedBuffers.collectAsState()
     val controller = remember(path.pathString) { engine.createController() }
     val binding = remember(path.pathString, controller) { EditorFileBinding(store, controller, path) }
     var dirty by remember(path.pathString) { mutableStateOf(false) }
@@ -83,10 +84,11 @@ fun ProjectEditorScreen(
     }
 
     LaunchedEffect(path.pathString) {
+        session.setActivePath(path)
         controller.setTheme(if (darkTheme) EditorTheme.DARK else EditorTheme.LIGHT)
         val diskContent = (store.read(path) as? FileResult.Ok)?.value ?: ""
         binding.open(diskContent)
-        val buffered = unsavedBuffers[path.pathString]
+        val buffered = session.getBuffer(path)
         if (buffered != null && buffered != diskContent) {
             controller.setDocument(com.microide.feature.editor.api.EditorDocument(path.pathString, buffered))
             binding.onEditorChanged()
@@ -101,9 +103,9 @@ fun ProjectEditorScreen(
             val latest = controller.currentText()
             val diskContent = (store.read(path) as? FileResult.Ok)?.value ?: ""
             if (latest != diskContent) {
-                unsavedBuffers[path.pathString] = latest
+                session.putBuffer(path, latest)
             } else {
-                unsavedBuffers.remove(path.pathString)
+                session.clearBuffer(path)
             }
             binding.release()
         }
@@ -177,7 +179,7 @@ fun ProjectEditorScreen(
                         onClick = {
                             when (val result = binding.save()) {
                                 is FileResult.Ok -> {
-                                    unsavedBuffers.remove(path.pathString)
+                                    session.clearBuffer(path)
                                     message = strings.savedMsg
                                 }
                                 is FileResult.Err -> message = "${result.error}"
@@ -195,7 +197,7 @@ fun ProjectEditorScreen(
                             iconSize = 15.dp,
                             onClick = {
                                 if (binding.save() is FileResult.Ok) {
-                                    unsavedBuffers.remove(path.pathString)
+                                    session.clearBuffer(path)
                                 }
                                 dirty = binding.hasUnsavedChanges()
                                 onRunBuild()
@@ -240,7 +242,7 @@ fun ProjectEditorScreen(
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (isActive && dirty) {
+                        if ((isActive && dirty) || (!isActive && unsavedBuffers.containsKey(tabPath.pathString))) {
                             Box(
                                 Modifier
                                     .size(7.dp)

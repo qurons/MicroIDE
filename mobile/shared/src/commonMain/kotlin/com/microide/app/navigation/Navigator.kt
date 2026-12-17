@@ -41,4 +41,16 @@ class Navigator(start: Route = Route.Home) {
     fun popToRoot() {
         _stack.update { listOf(it.first()) }
     }
+
+    /**
+     * Switches between top-level bottom-dock tabs without piling duplicate tab entries onto the back stack.
+     * Keeps the root ([Route.Home]) underneath so Android Back returns to Home before exiting the app.
+     */
+    fun switchTab(route: Route) {
+        if (route == current) return
+        _stack.update { stack ->
+            val root = stack.first()
+            if (route == root) listOf(root) else listOf(root, route)
+        }
+    }
 }

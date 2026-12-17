@@ -59,4 +59,15 @@ class NavigatorTest {
         assertEquals(listOf(Route.Home), nav.stack.value)
         assertFalse(nav.canGoBack)
     }
+
+    @Test
+    fun switchTabAvoidsDuplicateBackStackEntries() {
+        val nav = Navigator()
+        nav.switchTab(Route.Build)
+        nav.switchTab(Route.SerialMonitor)
+        nav.switchTab(Route.Build)
+        assertEquals(listOf(Route.Home, Route.Build), nav.stack.value)
+        assertTrue(nav.back())
+        assertEquals(listOf(Route.Home), nav.stack.value)
+    }
 }

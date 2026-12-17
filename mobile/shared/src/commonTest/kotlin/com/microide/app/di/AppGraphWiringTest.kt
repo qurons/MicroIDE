@@ -254,4 +254,29 @@ class AppGraphWiringTest {
         assertEquals("jwt-pw", graph.tokenStore.read()?.accessToken)
         assertEquals("Returned Cloud User", graph.userProfile.value.displayName)
     }
+
+    @Test
+    fun workspaceSessionsAndActiveBuildWorkflowPersistAcrossTabSwitches() {
+        val graph = AppGraph(logger = NoOpLogger, boardApiBaseUrl = "http://127.0.0.1:1/api/v1")
+        graph.tokenStore.save(com.microide.core.common.security.AuthTokens("jwt-live-1", "ref-1"))
+
+        val firstWorkflow = graph.activeBuildWorkflow()
+        val secondWorkflow = graph.activeBuildWorkflow()
+        assertSame(firstWorkflow, secondWorkflow)
+        assertSame(firstWorkflow, graph.activeBuildWorkflowFlow.value)
+
+        val pinsPath = com.microide.feature.files.FilePath.of("src/pins.h")
+        graph.editorSession.setActivePath(pinsPath)
+        graph.editorSession.putBuffer(pinsPath, "#define LED_PIN 48\n")
+        assertEquals(pinsPath, graph.editorSession.activePath.value)
+        assertEquals("#define LED_PIN 48\n", graph.editorSession.getBuffer(pinsPath))
+
+        graph.buildSession.setOfflineMode(true)
+        assertEquals(true, graph.buildSession.state.value.useOfflineMode)
+
+        graph.serialSession.updateTxText("status")
+        graph.serialSession.updateSettings(com.microide.feature.usb.serial.SerialSettings.DEFAULT.copy(baudRate = 9600))
+        assertEquals("status", graph.serialSession.state.value.txText)
+        assertEquals(9600, graph.serialSession.state.value.settings.baudRate)
+    }
 }

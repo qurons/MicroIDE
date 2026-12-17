@@ -65,6 +65,7 @@ import com.microide.feature.files.FileResult
 import com.microide.feature.files.ProjectFileStore
 import com.microide.feature.usb.model.UsbDeviceDescriptor
 import com.microide.feature.usb.upload.FirmwareArtifact
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,25 +88,29 @@ fun BuildScreen(
     connectedUsbDevice: UsbDeviceDescriptor? = null,
     offlineOrchestrator: OfflineBuildOrchestrator? = null,
     fileStore: ProjectFileStore? = null,
+    unsavedSources: Map<String, String> = emptyMap(),
+    session: BuildSessionState = remember { BuildSessionState() },
+    actionScope: CoroutineScope = rememberCoroutineScope(),
+    workflowProvider: () -> BuildWorkflow = { workflow },
     onRefreshAuth: (suspend () -> Boolean)? = null,
     strings: AppStrings = Strings.of(AppLanguage.UZ),
     onFlashFirmware: (suspend (FirmwareArtifact, (String) -> Unit) -> AppResult<String>)? = null,
     bottomPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val scope = rememberCoroutineScope()
     val cloudState by workflow.state.collectAsState()
+    val sessionState by session.state.collectAsState()
     var boardSpec by remember(selectedBoardId) {
         mutableStateOf(BoardDefinitions.findById(selectedBoardId) ?: BoardDefinitions.boards.first { it.id == "esp32:esp32:esp32s3" })
     }
     var boardMenuExpanded by remember { mutableStateOf(false) }
-    var useOfflineMode by remember { mutableStateOf(false) }
-    var offlineRunning by remember { mutableStateOf(false) }
-    var offlineLogs by remember { mutableStateOf<List<String>>(emptyList()) }
-    var offlineResult by remember { mutableStateOf<OfflineBuildResult?>(null) }
 
-    var flashing by remember { mutableStateOf(false) }
-    var flashStatus by remember { mutableStateOf<String?>(null) }
-    var flashErrorCode by remember { mutableStateOf<String?>(null) }
+    val useOfflineMode = sessionState.useOfflineMode
+    val offlineRunning = sessionState.offlineRunning
+    val offlineLogs = sessionState.offlineLogs
+    val offlineResult = sessionState.offlineResult
+    val flashing = sessionState.flashing
+    val flashStatus = sessionState.flashStatus
+    val flashErrorCode = sessionState.flashErrorCode
 
     val effectiveState: BuildWorkflowState = if (!useOfflineMode) {
         cloudState
@@ -199,7 +204,7 @@ fun BuildScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable(enabled = !busy) { useOfflineMode = offline }
+                                .clickable(enabled = !busy) { session.setOfflineMode(offline) }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -318,27 +323,23 @@ fun BuildScreen(
                 onFlash = if (onFlashFirmware != null) {
                     { artifact ->
                         if (!flashing) {
-                            flashing = true
-                            flashErrorCode = null
-                            flashStatus = "Connecting USB…"
-                            scope.launch {
-                                val res = onFlashFirmware(artifact) { stage -> flashStatus = stage }
+                            session.startFlash("Connecting USB…")
+                            actionScope.launch {
+                                val res = onFlashFirmware(artifact) { stage -> session.updateFlashStatus(stage) }
                                 when (res) {
                                     is AppResult.Success -> {
-                                        flashStatus = "✓ ${res.value}"
-                                        flashErrorCode = null
+                                        session.finishFlashSuccess("✓ ${res.value}")
                                     }
                                     is AppResult.Failure -> {
-                                        flashErrorCode = res.error.code
                                         val detail = (res.error as? AppError.Device)?.detail
-                                        flashStatus = if (!detail.isNullOrBlank()) {
+                                        val msg = if (!detail.isNullOrBlank()) {
                                             "Flash failed: $detail"
                                         } else {
                                             "Flash failed: ${res.error.code}"
                                         }
+                                        session.finishFlashFailure(res.error.code, msg)
                                     }
                                 }
-                                flashing = false
                             }
                         }
                     }
@@ -395,34 +396,33 @@ fun BuildScreen(
                     ),
                     onClick = {
                         if (useOfflineMode) {
-                            scope.launch {
-                                offlineRunning = true
-                                offlineResult = null
-                                offlineLogs = listOf("[offline] Starting local build for ${boardSpec.name}…")
+                            actionScope.launch {
+                                session.startOfflineRun("[offline] Starting local build for ${boardSpec.name}…")
                                 val orch = offlineOrchestrator
                                 if (orch == null) {
-                                    offlineResult = OfflineBuildResult.Error(
-                                        stage = "toolchain",
-                                        message = "Offline toolchain runner unavailable on this platform.",
-                                        logs = listOf("[offline] Toolchain runner not configured on this platform. Use Cloud Build."),
-                                        missingToolchain = true,
+                                    session.finishOfflineRun(
+                                        OfflineBuildResult.Error(
+                                            stage = "toolchain",
+                                            message = "Offline toolchain runner unavailable on this platform.",
+                                            logs = listOf("[offline] Toolchain runner not configured on this platform. Use Cloud Build."),
+                                            missingToolchain = true,
+                                        ),
                                     )
                                 } else {
-                                    val files = readWorkspaceSources(fileStore)
+                                    val files = readWorkspaceSources(fileStore, unsavedSources)
                                     val result = withContext(Dispatchers.Default) {
                                         orch.build(boardSpec.id, files) { progress ->
-                                            offlineLogs = offlineLogs + "[${progress.stage.label}] ${progress.percent}% — ${progress.message}"
+                                            session.appendOfflineLog("[${progress.stage.label}] ${progress.percent}% — ${progress.message}")
                                         }
                                     }
-                                    offlineResult = result
+                                    session.finishOfflineRun(result)
                                 }
-                                offlineRunning = false
                             }
                         } else {
-                            scope.launch {
+                            actionScope.launch {
                                 onRefreshAuth?.invoke()
                                 val key = "mobile-${boardSpec.id}-${EpochClock.System.nowMillis()}"
-                                workflow.start(boardSpec.compileFqbn, "project/sketch.ino", key, lockedDependencies)
+                                workflowProvider().start(boardSpec.compileFqbn, "project/sketch.ino", key, lockedDependencies)
                             }
                         }
                     },
@@ -439,7 +439,7 @@ fun BuildScreen(
                 }
                 if (busy && !useOfflineMode) {
                     OutlinedButton(
-                        onClick = { scope.launch { workflow.cancel() } },
+                        onClick = { actionScope.launch { workflowProvider().cancel() } },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(48.dp),
                     ) {
@@ -451,11 +451,14 @@ fun BuildScreen(
     }
 }
 
-private fun readWorkspaceSources(store: ProjectFileStore?): Map<String, String> {
+private fun readWorkspaceSources(
+    store: ProjectFileStore?,
+    unsavedSources: Map<String, String> = emptyMap(),
+): Map<String, String> {
     if (store == null) {
         return mapOf(
             "src/main.ino" to "void setup() { pinMode(13, OUTPUT); }\nvoid loop() { digitalWrite(13, HIGH); delay(500); }\n",
-        )
+        ) + unsavedSources
     }
     val out = linkedMapOf<String, String>()
     fun walk(nodes: List<FileNode>) {
@@ -471,6 +474,11 @@ private fun readWorkspaceSources(store: ProjectFileStore?): Map<String, String> 
         }
     }
     (store.tree() as? FileResult.Ok)?.let { walk(it.value) }
+    unsavedSources.forEach { (path, content) ->
+        if (path.endsWith(".ino") || path.endsWith(".h") || path.endsWith(".hpp") || path.endsWith(".cpp") || path.endsWith(".c")) {
+            out[path] = content
+        }
+    }
     return out
 }
 

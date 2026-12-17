@@ -147,14 +147,19 @@ private fun ObsidianShell(
         )
     }
 
-    fun openCodeRoute() {
+    fun openCodeRoute(asTabSwitch: Boolean = false) {
+        val lastPath = graph.editorSession.activePath.value
         val defaultSketch = FilePath.of("src/main.ino")
-        val target = if (graph.fileStore.read(defaultSketch) is FileResult.Ok) {
-            Route.ProjectEditor(defaultSketch)
-        } else {
-            Route.Files
+        val target = when {
+            graph.fileStore.read(lastPath) is FileResult.Ok -> Route.ProjectEditor(lastPath)
+            graph.fileStore.read(defaultSketch) is FileResult.Ok -> Route.ProjectEditor(defaultSketch)
+            else -> Route.Files
         }
-        navigator.navigate(target)
+        if (asTabSwitch) {
+            navigator.switchTab(target)
+        } else {
+            navigator.navigate(target)
+        }
     }
 
     fun cycleLanguage() {
@@ -182,10 +187,10 @@ private fun ObsidianShell(
                     onSelect = { id ->
                         when (id) {
                             "home" -> navigator.popToRoot()
-                            "code" -> openCodeRoute()
-                            "build" -> navigator.navigate(Route.Build)
-                            "serial" -> navigator.navigate(Route.SerialMonitor)
-                            "hub" -> navigator.navigate(Route.Hub(2))
+                            "code" -> openCodeRoute(asTabSwitch = true)
+                            "build" -> navigator.switchTab(Route.Build)
+                            "serial" -> navigator.switchTab(Route.SerialMonitor)
+                            "hub" -> navigator.switchTab(Route.Hub(2))
                         }
                     },
                 )
@@ -235,6 +240,8 @@ private fun ObsidianShell(
                                 tpl.defaultBoardFqbn,
                                 now,
                             )
+                            graph.editorSession.clearAllBuffers()
+                            graph.editorSession.setActivePath(FilePath.of("src/main.ino"))
                             openCodeRoute()
                         },
                         onOpenRecentProject = { openCodeRoute() },
@@ -269,9 +276,13 @@ private fun ObsidianShell(
                         boardLabel = (draft.boardFqbn ?: "esp32:esp32:esp32s3").substringAfterLast(':').uppercase(),
                         strings = strings,
                         onOpenFiles = { navigator.navigate(Route.Files) },
-                        onOpenFile = { nextPath -> navigator.replace(Route.ProjectEditor(nextPath)) },
-                        onRunBuild = { navigator.navigate(Route.Build) },
+                        onOpenFile = { nextPath ->
+                            graph.editorSession.setActivePath(nextPath)
+                            navigator.replace(Route.ProjectEditor(nextPath))
+                        },
+                        onRunBuild = { navigator.switchTab(Route.Build) },
                         onBack = { navigator.back() },
+                        session = graph.editorSession,
                         bottomPadding = dockInset,
                     )
                 }
@@ -294,6 +305,8 @@ private fun ObsidianShell(
                         transportLabel = selectedUsb?.label ?: strings.demoLoopback,
                         strings = strings,
                         onOpenDevices = { navigator.navigate(Route.UsbLab) },
+                        session = graph.serialSession,
+                        connectionScope = graph.workspaceScope,
                         bottomPadding = dockInset,
                     )
                 }
@@ -302,9 +315,11 @@ private fun ObsidianShell(
                     val draft by graph.activeProjectDraft.collectAsState()
                     val selectedUsb by graph.selectedUsbDevice.collectAsState()
                     val attachedUsb by graph.attachedUsbDevices.collectAsState()
+                    val unsavedSources by graph.editorSession.unsavedBuffers.collectAsState()
                     val locked = deps.lockfile?.packages.orEmpty()
                         .map { BuildLockedDependency(it.libraryId, it.version, it.sha256) }
-                    val activeWorkflow = remember(sessionActive) { graph.activeBuildWorkflow() }
+                    LaunchedEffect(sessionActive) { graph.activeBuildWorkflow() }
+                    val activeWorkflow by graph.activeBuildWorkflowFlow.collectAsState()
                     BuildScreen(
                         workflow = activeWorkflow,
                         onBack = { navigator.back() },
@@ -317,6 +332,10 @@ private fun ObsidianShell(
                         connectedUsbDevice = attachedUsb.firstOrNull { it.hasPermission } ?: attachedUsb.firstOrNull(),
                         offlineOrchestrator = graph.offlineOrchestrator,
                         fileStore = graph.fileStore,
+                        unsavedSources = unsavedSources,
+                        session = graph.buildSession,
+                        actionScope = graph.workspaceScope,
+                        workflowProvider = { graph.activeBuildWorkflow() },
                         onRefreshAuth = { graph.refreshSessionIfPossible() },
                         strings = strings,
                         onFlashFirmware = { artifact, onStage ->
@@ -329,7 +348,10 @@ private fun ObsidianShell(
                     store = graph.fileStore,
                     onBack = { navigator.back() },
                     strings = strings,
-                    onOpenInEditor = { path -> navigator.navigate(Route.ProjectEditor(path)) },
+                    onOpenInEditor = { path ->
+                        graph.editorSession.setActivePath(path)
+                        navigator.navigate(Route.ProjectEditor(path))
+                    },
                     bottomPadding = dockInset,
                 )
                 is Route.Hub -> {
