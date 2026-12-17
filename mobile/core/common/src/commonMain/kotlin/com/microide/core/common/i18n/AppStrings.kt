@@ -181,6 +181,12 @@ data class AppStrings(
     val deleteAccountBtn: String,
     val deleteAccountTitle: String,
     val deleteAccountMsg: String,
+
+    // Language Selection (first launch & Profile picker)
+    val chooseLanguageTitle: String = "Choose your language",
+    val chooseLanguageContinue: String = "Continue",
+    val searchLanguageHint: String = "Search language…",
+    val changeLanguageBtn: String = "Change language",
 )
 
 object Strings {
@@ -188,6 +194,24 @@ object Strings {
         AppLanguage.UZ -> UZBEK
         AppLanguage.RU -> RUSSIAN
         AppLanguage.EN -> ENGLISH
+        AppLanguage.ZH_HANS -> GlobalStrings.CHINESE_SIMPLIFIED
+        AppLanguage.ES -> GlobalStrings.SPANISH
+        AppLanguage.PT_BR -> GlobalStrings.PORTUGUESE_BR
+        AppLanguage.DE -> GlobalStrings.GERMAN
+        AppLanguage.HI -> GlobalStrings.HINDI
+        AppLanguage.FR -> GlobalStrings.FRENCH
+        AppLanguage.JA -> GlobalStrings.JAPANESE
+        AppLanguage.ID -> GlobalStrings.INDONESIAN
+        AppLanguage.KO -> GlobalStrings.KOREAN
+        AppLanguage.TR -> GlobalStrings.TURKISH
+        AppLanguage.IT -> GlobalStrings.ITALIAN
+        AppLanguage.PL -> GlobalStrings.POLISH
+        AppLanguage.VI -> GlobalStrings.VIETNAMESE
+        AppLanguage.TH -> GlobalStrings.THAI
+        AppLanguage.AR -> GlobalStrings.ARABIC
+        AppLanguage.NL -> GlobalStrings.DUTCH
+        AppLanguage.UK -> GlobalStrings.UKRAINIAN
+        AppLanguage.BN -> GlobalStrings.BENGALI
     }
 
     val UZBEK = AppStrings(
@@ -359,6 +383,10 @@ object Strings {
         deleteAccountBtn = "Hisobni butunlay o'chirish",
         deleteAccountTitle = "Hisobni o'chirish?",
         deleteAccountMsg = "Bulut hisobingiz, loyihalaringiz va build tarixingiz butunlay o'chiriladi. Bu amalni qaytarib bo'lmaydi.",
+        chooseLanguageTitle = "Ilova tilini tanlang",
+        chooseLanguageContinue = "Davom etish",
+        searchLanguageHint = "Til qidirish…",
+        changeLanguageBtn = "Tilni o'zgartirish",
     )
 
     val RUSSIAN = AppStrings(
@@ -530,6 +558,10 @@ object Strings {
         deleteAccountBtn = "Удалить аккаунт навсегда",
         deleteAccountTitle = "Удалить аккаунт?",
         deleteAccountMsg = "Ваш облачный аккаунт, проекты и история сборок будут удалены безвозвратно.",
+        chooseLanguageTitle = "Выберите язык",
+        chooseLanguageContinue = "Продолжить",
+        searchLanguageHint = "Поиск языка…",
+        changeLanguageBtn = "Сменить язык",
     )
 
     val ENGLISH = AppStrings(

@@ -22,6 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.microide.app.auth.AccountScreen
@@ -36,6 +38,8 @@ import com.microide.app.home.HomeScreen
 import com.microide.app.hub.HubScreen
 import com.microide.app.navigation.Navigator
 import com.microide.app.navigation.Route
+import com.microide.app.onboarding.LanguagePickerDialog
+import com.microide.app.onboarding.LanguageSelectionScreen
 import com.microide.app.onboarding.OnboardingScreen
 import com.microide.app.projects.ProjectsScreen
 import com.microide.core.common.i18n.AppLanguage
@@ -69,6 +73,8 @@ fun App(
 ) {
     val navigator = graph.navigator
     val systemDark = isSystemInDarkTheme()
+    val language by graph.language.collectAsState()
+    var showLanguagePicker by remember(graph) { mutableStateOf(!graph.isLanguageSelected()) }
     var showOnboarding by remember(graph) { mutableStateOf(!graph.isOnboardingCompleted()) }
 
     // Keep Home, USB Devices, Serial Monitor, and Build/Flash synced to one live USB device stream.
@@ -83,29 +89,48 @@ fun App(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
     }
-    LaunchedEffect(dark, showOnboarding) { onDarkThemeChanged(if (showOnboarding) true else dark) }
+    LaunchedEffect(dark, showLanguagePicker, showOnboarding) {
+        onDarkThemeChanged(if (showLanguagePicker || showOnboarding) true else dark)
+    }
 
     fun updateTheme(next: ThemeMode) {
         themeMode = next
         graph.saveThemeMode(next)
     }
 
+    val launchStage = when {
+        showLanguagePicker -> 0
+        showOnboarding -> 1
+        else -> 2
+    }
+
     MicroIdeTheme(darkTheme = dark) {
-        CompositionLocalProvider(LocalAppGraph provides graph) {
+        CompositionLocalProvider(
+            LocalAppGraph provides graph,
+            LocalLayoutDirection provides if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        ) {
             Crossfade(
-                targetState = showOnboarding,
-                animationSpec = tween(durationMillis = 360),
-                label = "onboardingToShell",
-            ) { onboarding ->
-                if (onboarding) {
-                    OnboardingScreen(
+                targetState = launchStage,
+                animationSpec = tween(durationMillis = 320),
+                label = "launchStage",
+            ) { stage ->
+                when (stage) {
+                    0 -> LanguageSelectionScreen(
+                        selected = language,
+                        onSelect = { graph.saveLanguage(it) },
+                        onContinue = {
+                            graph.saveLanguage(language)
+                            graph.markLanguageSelected()
+                            showLanguagePicker = false
+                        },
+                    )
+                    1 -> OnboardingScreen(
                         onFinished = {
                             graph.markOnboardingCompleted()
                             showOnboarding = false
                         },
                     )
-                } else {
-                    ObsidianShell(
+                    else -> ObsidianShell(
                         navigator = navigator,
                         graph = graph,
                         dark = dark,
@@ -162,10 +187,10 @@ private fun ObsidianShell(
         }
     }
 
-    fun cycleLanguage() {
-        val all = AppLanguage.entries
-        val next = all[(all.indexOf(language) + 1) % all.size]
-        graph.saveLanguage(next)
+    var showShellLanguageDialog by remember { mutableStateOf(false) }
+
+    fun openLanguageDialog() {
+        showShellLanguageDialog = true
     }
 
     fun countWorkspaceFiles(): Int {
@@ -217,7 +242,7 @@ private fun ObsidianShell(
                         strings = strings,
                         isDarkTheme = dark,
                         onToggleTheme = onToggleTheme,
-                        onCycleLanguage = ::cycleLanguage,
+                        onCycleLanguage = ::openLanguageDialog,
                         onOpenProfile = { navigator.navigate(Route.Hub(2)) },
                         onFeatureClick = { id ->
                             when (id) {
@@ -440,6 +465,15 @@ private fun ObsidianShell(
                 }
             }
         }
+    }
+
+    if (showShellLanguageDialog) {
+        LanguagePickerDialog(
+            current = language,
+            strings = strings,
+            onSelect = { graph.saveLanguage(it) },
+            onDismiss = { showShellLanguageDialog = false },
+        )
     }
 }
 

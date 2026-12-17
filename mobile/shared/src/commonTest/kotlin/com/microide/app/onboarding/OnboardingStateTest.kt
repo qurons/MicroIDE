@@ -27,6 +27,21 @@ class OnboardingStateTest {
     }
 
     @Test
+    fun `first launch requires language selection and persists chosen global language`() {
+        val prefs = InMemoryPreferences()
+        val firstLaunch = AppGraph(preferences = prefs)
+        assertFalse(firstLaunch.isLanguageSelected())
+
+        firstLaunch.saveLanguage(com.microide.core.common.i18n.AppLanguage.ZH_HANS)
+        firstLaunch.markLanguageSelected()
+        assertTrue(firstLaunch.isLanguageSelected())
+
+        val secondLaunch = AppGraph(preferences = prefs)
+        assertTrue(secondLaunch.isLanguageSelected())
+        assertEquals(com.microide.core.common.i18n.AppLanguage.ZH_HANS, secondLaunch.language.value)
+    }
+
+    @Test
     fun `default onboarding prototype defines 5 sequential English steps`() {
         assertEquals(5, DefaultOnboardingSteps.size)
         DefaultOnboardingSteps.forEachIndexed { index, step ->

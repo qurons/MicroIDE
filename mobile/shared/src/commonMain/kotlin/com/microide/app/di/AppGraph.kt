@@ -489,6 +489,14 @@ class AppGraph(
         preferences.putString(PREF_THEME_MODE, mode.name)
     }
 
+    /** First-launch language selection completion flag persisted across restarts. */
+    fun isLanguageSelected(): Boolean =
+        preferences.getString(PREF_LANGUAGE_SELECTED) == "true"
+
+    fun markLanguageSelected() {
+        preferences.putString(PREF_LANGUAGE_SELECTED, "true")
+    }
+
     /** First-launch animated onboarding completion flag persisted across restarts. */
     fun isOnboardingCompleted(): Boolean =
         preferences.getString(PREF_ONBOARDING_COMPLETED) == "true"
@@ -501,8 +509,10 @@ class AppGraph(
         preferences.putString(PREF_ONBOARDING_COMPLETED, "false")
     }
 
-    /** Persistent UI language (`UZ` / `RU` / `EN`), defaulting to Uzbek (`UZ`). */
-    private val _language = MutableStateFlow(AppLanguage.fromCode(preferences.getString(PREF_LANGUAGE)))
+    /** Persistent UI language (21 global languages), defaulting to device system locale (with English fallback). */
+    private val _language = MutableStateFlow(
+        preferences.getString(PREF_LANGUAGE)?.let { AppLanguage.fromCode(it) } ?: AppLanguage.systemDefault(),
+    )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
     fun saveLanguage(lang: AppLanguage) {
@@ -576,6 +586,7 @@ class AppGraph(
 
     private companion object {
         const val PREF_THEME_MODE = "ui.theme_mode"
+        const val PREF_LANGUAGE_SELECTED = "ui.language_selected"
         const val PREF_ONBOARDING_COMPLETED = "ui.onboarding_completed"
         const val PREF_LANGUAGE = "ui.language"
         const val PREF_BOARD_FQBN = "workspace.board_fqbn"

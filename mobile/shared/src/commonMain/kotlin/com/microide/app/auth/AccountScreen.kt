@@ -57,6 +57,7 @@ import com.microide.app.designsystem.ObsidianIconAction
 import com.microide.app.designsystem.ObsidianIcons
 import com.microide.app.designsystem.ObsidianStatusPill
 import com.microide.app.designsystem.ThemeMode
+import com.microide.app.onboarding.LanguagePickerDialog
 import com.microide.core.common.i18n.AppLanguage
 import com.microide.core.common.i18n.AppStrings
 import com.microide.core.common.i18n.Strings
@@ -373,7 +374,8 @@ internal fun AccountContent(
             }
         }
 
-        // 2. Language Selector Card (O'zbekcha / Русский / English)
+        // 2. Language Selector Card (21 Global Languages)
+        var showLanguagePicker by remember { mutableStateOf(false) }
         MicroIdeCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -393,36 +395,47 @@ internal fun AccountContent(
                 )
             }
             Surface(
+                onClick = { showLanguagePicker = true },
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = language == lang
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { onSelectLanguage(lang) }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = lang.nativeName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = language.nativeName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "${language.englishName} · ${AppLanguage.entries.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    Text(
+                        text = strings.changeLanguageBtn,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
+        }
+        if (showLanguagePicker) {
+            LanguagePickerDialog(
+                current = language,
+                strings = strings,
+                onSelect = onSelectLanguage,
+                onDismiss = { showLanguagePicker = false },
+            )
         }
 
         // 3. Appearance Selector Card (Dark / Light / System)
