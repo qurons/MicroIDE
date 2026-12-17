@@ -72,6 +72,12 @@ public class InMemoryJobQueue implements JobQueue {
     }
 
     @Override
+    public boolean failTerminal(String jobId, String workerId, String error, Instant now) {
+        return transition(jobId, job -> job.state() == JobState.LEASED && workerId.equals(job.workerId()),
+                job -> job.withAttempts(job.attempts() + 1).dead(error, now));
+    }
+
+    @Override
     public boolean cancel(String jobId, Instant now) {
         return transition(jobId, job -> job.state() == JobState.QUEUED || job.state() == JobState.LEASED,
                 job -> job.cancelled(now));

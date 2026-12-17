@@ -1,0 +1,19 @@
+# Dedicated compiler worker profile (P0-02):
+# Runs arduino-cli compilation in an isolated container without receiving MICROIDE_JWT_SECRET
+# and without serving public HTTP traffic (Caddy only proxies to the API-only `backend` container).
+spring:
+  flyway:
+    enabled: false
+
+microide:
+  projects:
+    enabled: false
+  worker:
+    enabled: true
+    compiler: ${MICROIDE_WORKER_COMPILER:arduino-cli}
+  storage:
+    purge-interval-seconds: 0
+  auth:
+    allow-dev-token-endpoint: false
+    # Unused placeholder — worker container never receives MICROIDE_JWT_SECRET and is not publicly exposed.
+    jwt-secret: worker-process-never-issues-or-accepts-user-jwts

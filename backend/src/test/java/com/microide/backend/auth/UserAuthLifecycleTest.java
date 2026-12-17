@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.microide.backend.audit.AuditLogger;
+import com.microide.backend.storage.InMemoryObjectStorage;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,15 +29,18 @@ class UserAuthLifecycleTest {
 
     private final ObjectMapper json = new ObjectMapper();
     private TokenService tokens;
+    private InMemoryObjectStorage storage;
     private MockMvc prodMvc;
 
     @BeforeEach
     void setUp() {
         tokens = new TokenService("prod-test-secret-0123456789abcdef", 300, 3600);
+        storage = new InMemoryObjectStorage();
         AuthService authService = new AuthService(
                 new InMemoryUserAccountRepository(),
                 tokens,
-                new PasswordHasher(10_000));
+                new PasswordHasher(10_000),
+                storage);
         AuthController prodController = new AuthController(tokens, authService, new AuditLogger(), false);
         prodMvc = MockMvcBuilders.standaloneSetup(prodController)
                 .setControllerAdvice(new AuthApiAdvice())
@@ -76,6 +81,10 @@ class UserAuthLifecycleTest {
 
         JsonNode regBody = json.readTree(reg.getResponse().getContentAsString());
         String accessToken = regBody.get("accessToken").asString();
+        String refreshToken = regBody.get("refreshToken").asString();
+        String userId = regBody.get("profile").get("id").asString();
+        storage.put(userId, "builds/b1/firmware.bin", new byte[] {1, 2, 3}, null, Duration.ofDays(1));
+        assertTrue(storage.exists(userId, "builds/b1/firmware.bin"));
 
         // 2. Duplicate registration returns 409 Conflict
         prodMvc.perform(post("/api/v1/auth/register")
@@ -123,10 +132,15 @@ class UserAuthLifecycleTest {
                 .andExpect(jsonPath("$.organization").value("Tashkent Robotics"))
                 .andExpect(jsonPath("$.avatarColorIndex").value(2));
 
-        // 6. Self-service account deletion removes user permanently (Play/App Store requirement)
+        // 6. Self-service account deletion removes user permanently, purges S3 objects, and blocks refresh (P1-10)
         prodMvc.perform(delete("/api/v1/auth/account")).andExpect(status().isUnauthorized());
         prodMvc.perform(delete("/api/v1/auth/account").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent());
+        assertFalse(storage.exists(userId, "builds/b1/firmware.bin"), "Owned S3 objects must be purged on account deletion");
+        prodMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType("application/json")
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isUnauthorized());
         prodMvc.perform(post("/api/v1/auth/login")
                         .contentType("application/json")
                         .content("{\"emailOrUsername\":\"aziz@microide.uz\",\"password\":\"StrongPassword!1\"}"))

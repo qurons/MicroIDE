@@ -42,4 +42,7 @@ public interface ObjectStorage {
 
     /** Removes objects whose retention has elapsed; returns the number purged. */
     int purgeExpired(Instant now);
+
+    /** Deletes all stored objects belonging to {@code ownerId} (e.g. on account deletion). */
+    int deleteAllByOwner(String ownerId);
 }

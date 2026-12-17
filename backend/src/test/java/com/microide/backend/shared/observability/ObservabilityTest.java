@@ -36,14 +36,16 @@ class ObservabilityTest {
         InMemoryJobQueue queue = new InMemoryJobQueue();
         metrics.bindQueueDepth(queue::queuedCount);
 
-        BuildService service = new BuildService(new InMemoryBuildRepository(), new InMemoryObjectStorage(), metrics);
+        InMemoryObjectStorage storage = new InMemoryObjectStorage();
+        storage.put("alice", "src/main.ino", "void setup(){}\nvoid loop(){}\n".getBytes(StandardCharsets.UTF_8), null, java.time.Duration.ofHours(1));
+        BuildService service = new BuildService(new InMemoryBuildRepository(), storage, metrics);
         AtomicReference<String> seenInCompiler = new AtomicReference<>();
         Compiler capturingCompiler = (req, logSink) -> {
             seenInCompiler.set(MDC.get(CorrelationIds.MDC_KEY));
             logSink.accept("compiled " + req.boardFqbn());
             return Compiler.CompileOutcome.ok("bin".getBytes(StandardCharsets.UTF_8));
         };
-        BuildPipeline pipeline = new BuildPipeline(service, queue, capturingCompiler, new InMemoryObjectStorage(), "w-obs");
+        BuildPipeline pipeline = new BuildPipeline(service, queue, capturingCompiler, storage, "w-obs");
 
         Instant now = Instant.parse("2026-12-14T12:00:00Z");
         String cid = "0123456789abcdef0123456789abcdef";

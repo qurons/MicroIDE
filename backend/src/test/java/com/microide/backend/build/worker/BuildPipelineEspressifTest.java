@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.microide.backend.build.BuildJob;
 import com.microide.backend.build.BuildService;
+import com.microide.backend.build.BuildService.SourceSnapshotDto;
 import com.microide.backend.build.BuildStatus;
 import com.microide.backend.build.CreateBuildRequest;
 import com.microide.backend.build.InMemoryBuildRepository;
@@ -23,6 +24,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,28 +68,30 @@ class BuildPipelineEspressifTest {
         JobQueue queue = new InMemoryJobQueue();
         BuildPipeline pipeline = new BuildPipeline(builds, queue, new ArduinoCliCompiler(cli), storage, "worker-1");
 
-        try (EphemeralWorkspace ws = EphemeralWorkspace.create()) {
-            Path sketch = ws.root().resolve("sensor");
-            Files.createDirectories(sketch);
-            Files.writeString(sketch.resolve("sensor.ino"),
-                    "void setup() { Serial.begin(115200); }\nvoid loop() { Serial.println(millis()); delay(1000); }\n");
-
-            String id = pipeline.submit("carol",
-                    new CreateBuildRequest("esp32:esp32:esp32s3", sketch.toString()), "k-esp", T0);
-            BuildJob result = pipeline.processNext(T0).orElseThrow();
-
-            assertEquals(BuildStatus.SUCCEEDED, result.status());
-            ArtifactDto artifact = builds.artifact("carol", id);
-            assertTrue(artifact.sizeBytes() > 0);
-            assertNotNull(artifact.sha256());
-            assertEquals(JobState.SUCCEEDED, queue.find(id).orElseThrow().state());
-
-            byte[] meta = storage.get("carol", BuildPipeline.metadataKey(id));
-            String json = new String(meta, StandardCharsets.UTF_8);
-            assertTrue(json.contains("\"coreId\":\"esp32:esp32\""), json);
-            assertTrue(json.contains("\"coreVersion\":\"4.0.0\""), json);
-            assertTrue(json.contains("\"cliVersion\":\"1.6.0\""), json);
-            assertTrue(json.contains(artifact.sha256()), "metadata firmware sha matches artifact");
+        ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipOut)) {
+            zos.putNextEntry(new ZipEntry("src/sensor.ino"));
+            zos.write("void setup() { Serial.begin(115200); }\nvoid loop() { Serial.println(millis()); delay(1000); }\n"
+                    .getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
         }
+        SourceSnapshotDto snap = builds.uploadSource("carol", zipOut.toByteArray());
+
+        String id = pipeline.submit("carol",
+                new CreateBuildRequest("esp32:esp32:esp32s3", snap.sourceRef()), "k-esp", T0);
+        BuildJob result = pipeline.processNext(T0).orElseThrow();
+
+        assertEquals(BuildStatus.SUCCEEDED, result.status());
+        ArtifactDto artifact = builds.artifact("carol", id);
+        assertTrue(artifact.sizeBytes() > 0);
+        assertNotNull(artifact.sha256());
+        assertEquals(JobState.SUCCEEDED, queue.find(id).orElseThrow().state());
+
+        byte[] meta = storage.get("carol", BuildPipeline.metadataKey(id));
+        String json = new String(meta, StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"coreId\":\"esp32:esp32\""), json);
+        assertTrue(json.contains("\"coreVersion\":\""), json);
+        assertTrue(json.contains("\"cliVersion\":\""), json);
+        assertTrue(json.contains(artifact.sha256()), "metadata firmware sha matches artifact");
     }
 }

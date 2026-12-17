@@ -1,5 +1,6 @@
 package com.microide.backend.auth;
 
+import com.microide.backend.storage.ObjectStorage;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -19,11 +20,21 @@ public class AuthService {
     private final UserAccountRepository users;
     private final TokenService tokens;
     private final PasswordHasher hasher;
+    private final ObjectStorage storage;
 
     public AuthService(UserAccountRepository users, TokenService tokens, PasswordHasher hasher) {
+        this(users, tokens, hasher, null);
+    }
+
+    public AuthService(
+            UserAccountRepository users,
+            TokenService tokens,
+            PasswordHasher hasher,
+            ObjectStorage storage) {
         this.users = users;
         this.tokens = tokens;
         this.hasher = hasher;
+        this.storage = storage;
     }
 
     public record AuthResult(TokenPair tokens, UserAccount account) {
@@ -46,8 +57,8 @@ public class AuthService {
         }
         String passwordHash = hasher.hash(password);
         Instant now = Instant.now();
-        // First registered user on a fresh server becomes initial ADMIN + USER; all subsequent users get USER only.
-        Set<Role> assignedRoles = users.count() == 0 ? Set.of(Role.USER, Role.ADMIN) : Set.of(Role.USER);
+        // Security (P0-03): self-registration ALWAYS assigns Role.USER only; never auto-grant ADMIN.
+        Set<Role> assignedRoles = Set.of(Role.USER);
         UserAccount created = users.create(new UserAccount(
                 UUID.randomUUID(),
                 normEmail,
@@ -125,6 +136,19 @@ public class AuthService {
         UUID id = parsePrincipalUuid(principalUserId);
         if (!users.deleteById(id)) {
             throw new UnauthorizedException("user account not found");
+        }
+        if (storage != null) {
+            storage.deleteAllByOwner(principalUserId);
+        }
+    }
+
+    /** Returns false when a registered UUID account has been deleted so its refresh tokens cannot mint new sessions. */
+    public boolean isAccountActive(String principalUserId) {
+        try {
+            UUID id = UUID.fromString(principalUserId);
+            return users.findById(id).isPresent();
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 

@@ -29,8 +29,10 @@ public class BuildWorkerRunner {
     private static final Logger log = LoggerFactory.getLogger(BuildWorkerRunner.class);
 
     private final BuildPipeline pipeline;
+    private final JobQueue queue;
     private final long pollIntervalMs;
     private final ScheduledExecutorService executor;
+    private final ScheduledExecutorService reaperExecutor;
 
     public BuildWorkerRunner(
             BuildService builds,
@@ -43,9 +45,15 @@ public class BuildWorkerRunner {
                 ? new LocalSimCompiler()
                 : new ArduinoCliCompiler();
         this.pipeline = new BuildPipeline(builds, queue, compiler, storage, workerId);
+        this.queue = queue;
         this.pollIntervalMs = pollIntervalMs;
         this.executor = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "microide-build-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        this.reaperExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "microide-lease-reaper");
             t.setDaemon(true);
             return t;
         });
@@ -54,7 +62,8 @@ public class BuildWorkerRunner {
     @PostConstruct
     void start() {
         executor.scheduleWithFixedDelay(this::pollOnce, pollIntervalMs, pollIntervalMs, TimeUnit.MILLISECONDS);
-        log.info("MicroIDE BuildWorkerRunner started (poll={}ms)", pollIntervalMs);
+        reaperExecutor.scheduleWithFixedDelay(this::reapExpiredOnce, 30, 30, TimeUnit.SECONDS);
+        log.info("MicroIDE BuildWorkerRunner started (poll={}ms, leaseReaper=30s)", pollIntervalMs);
     }
 
     void pollOnce() {
@@ -65,9 +74,21 @@ public class BuildWorkerRunner {
         }
     }
 
+    void reapExpiredOnce() {
+        try {
+            int reaped = queue.reapExpiredLeases(Instant.now());
+            if (reaped > 0) {
+                log.warn("Reaped {} expired build job lease(s)", reaped);
+            }
+        } catch (Exception e) {
+            log.warn("Lease reaper error: {}", e.getMessage());
+        }
+    }
+
     @PreDestroy
     void stop() {
         executor.shutdownNow();
+        reaperExecutor.shutdownNow();
     }
 
     /** Deterministic local-dev simulator when arduino-cli is not installed on the developer host. */

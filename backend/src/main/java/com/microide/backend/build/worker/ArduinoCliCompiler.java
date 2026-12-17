@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -34,6 +36,9 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
         this.binary = binary;
     }
 
+    private static final long COMPILE_TIMEOUT_SECONDS = 120L;
+    private static final int MAX_LOG_LINES = 4000;
+
     @Override
     public CompileOutcome compile(CompileRequest request, Consumer<String> logSink) {
         Path outputDir;
@@ -42,18 +47,42 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
         } catch (IOException e) {
             return CompileOutcome.fail("cannot create build dir: " + e.getMessage());
         }
+        Process process = null;
         try {
-            Process process = new ProcessBuilder(buildCommand(request, outputDir.toString()))
-                    .redirectErrorStream(true)
-                    .start();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    logSink.accept(line);
+            ProcessBuilder pb = new ProcessBuilder(buildCommand(request, outputDir.toString()))
+                    .redirectErrorStream(true);
+            // Security isolation (P0-02): strip all backend DB/JWT/S3 secrets from compiler child process env.
+            sanitizeEnvironment(pb.environment());
+            process = pb.start();
+            final Process proc = process;
+            Thread readerThread = new Thread(() -> {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    int count = 0;
+                    while ((line = reader.readLine()) != null) {
+                        if (count < MAX_LOG_LINES) {
+                            logSink.accept(line);
+                        } else if (count == MAX_LOG_LINES) {
+                            logSink.accept("[truncated] compiler output exceeded " + MAX_LOG_LINES + " lines");
+                        }
+                        count++;
+                    }
+                } catch (IOException ignored) {
+                    // process killed on timeout/cancel
                 }
+            }, "arduino-cli-stdout");
+            readerThread.setDaemon(true);
+            readerThread.start();
+
+            boolean finished = process.waitFor(COMPILE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                readerThread.join(1000);
+                return CompileOutcome.fail("arduino-cli timed out after " + COMPILE_TIMEOUT_SECONDS + "s");
             }
-            int exit = process.waitFor();
+            readerThread.join(2000);
+            int exit = process.exitValue();
             if (exit != 0) {
                 return CompileOutcome.fail("arduino-cli exited with code " + exit);
             }
@@ -62,6 +91,9 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
                     ? CompileOutcome.fail("no firmware artifact produced")
                     : CompileOutcome.ok(Files.readAllBytes(firmware));
         } catch (IOException | InterruptedException e) {
+            if (process != null) {
+                process.destroyForcibly();
+            }
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
@@ -69,6 +101,20 @@ public class ArduinoCliCompiler implements Compiler, ToolchainProbe {
         } finally {
             deleteQuietly(outputDir);
         }
+    }
+
+    private static void sanitizeEnvironment(Map<String, String> env) {
+        String path = env.getOrDefault("PATH", "/usr/local/bin:/usr/bin:/bin");
+        String home = env.getOrDefault("HOME", "/home/microide");
+        String tmp = env.getOrDefault("TMPDIR", "/tmp");
+        String arduinoData = env.get("ARDUINO_DIRECTORIES_DATA");
+        String arduinoUser = env.get("ARDUINO_DIRECTORIES_USER");
+        env.clear();
+        env.put("PATH", path);
+        env.put("HOME", home);
+        env.put("TMPDIR", tmp);
+        if (arduinoData != null) env.put("ARDUINO_DIRECTORIES_DATA", arduinoData);
+        if (arduinoUser != null) env.put("ARDUINO_DIRECTORIES_USER", arduinoUser);
     }
 
     /** The exact argv passed to the process — pure so it can be asserted without running arduino-cli. */

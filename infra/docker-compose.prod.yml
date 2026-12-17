@@ -79,9 +79,7 @@ services:
   backend:
     build:
       context: ../backend
-      dockerfile: Dockerfile.worker
-      args:
-        INSTALL_ESP32_CORE: ${INSTALL_ESP32_CORE:-true}
+      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
@@ -94,8 +92,7 @@ services:
       DB_USER: ${DB_USER:-microide}
       DB_PASSWORD: ${DB_PASSWORD:?Set strong DB_PASSWORD in infra/.env}
       MICROIDE_PROJECTS_ENABLED: "true"
-      MICROIDE_WORKER_ENABLED: "true"
-      MICROIDE_WORKER_COMPILER: ${MICROIDE_WORKER_COMPILER:-arduino-cli}
+      MICROIDE_WORKER_ENABLED: "false"
       MICROIDE_AUTH_ALLOW_DEV_TOKEN_ENDPOINT: "false"
       MICROIDE_JWT_SECRET: ${MICROIDE_JWT_SECRET:?Set >= 32-byte random MICROIDE_JWT_SECRET in infra/.env}
       MICROIDE_OIDC_JWKS_URL: ${MICROIDE_OIDC_JWKS_URL:-}
@@ -106,10 +103,52 @@ services:
       MICROIDE_S3_BUCKET: ${S3_BUCKET:-microide-artifacts}
       MICROIDE_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       MICROIDE_S3_SECRET_KEY: ${S3_SECRET_KEY}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
-          memory: ${BACKEND_MEMORY_LIMIT:-3072M}
+          memory: ${BACKEND_API_MEMORY_LIMIT:-768M}
+    networks:
+      - microide_internal
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+      args:
+        INSTALL_ESP32_CORE: ${INSTALL_ESP32_CORE:-true}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,worker
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-microide}
+      DB_USER: ${DB_USER:-microide}
+      DB_PASSWORD: ${DB_PASSWORD:?Set strong DB_PASSWORD in infra/.env}
+      MICROIDE_WORKER_ENABLED: "true"
+      MICROIDE_WORKER_COMPILER: ${MICROIDE_WORKER_COMPILER:-arduino-cli}
+      MICROIDE_S3_ENABLED: "true"
+      MICROIDE_S3_ENDPOINT: http://s3:9000
+      MICROIDE_S3_BUCKET: ${S3_BUCKET:-microide-artifacts}
+      MICROIDE_S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      MICROIDE_S3_SECRET_KEY: ${S3_SECRET_KEY}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY_LIMIT:-2560M}
     networks:
       - microide_internal
 

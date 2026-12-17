@@ -107,7 +107,8 @@ fun BuildScreen(
     }
     var boardMenuExpanded by remember { mutableStateOf(false) }
 
-    val useOfflineMode = sessionState.useOfflineMode
+    // P1-01/P1-02: Offline local toolchains are deferred to v1.1 downloadable packs; keep v1.0 strictly on live Cloud Build.
+    val useOfflineMode = false
     val offlineRunning = sessionState.offlineRunning
     val offlineLogs = sessionState.offlineLogs
     val offlineResult = sessionState.offlineResult
@@ -198,39 +199,7 @@ fun BuildScreen(
                 .padding(bottom = bottomPadding.calculateBottomPadding() + 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. Build Engine Mode Switcher (Cloud vs Offline Local)
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    listOf(false to "Cloud Build", true to "Offline Local").forEach { (offline, label) ->
-                        val active = useOfflineMode == offline
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable(enabled = !busy) { session.setOfflineMode(offline) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
+            // 1. Live Cloud Build banner (Offline Local mode hidden until downloadable toolchains ship in v1.1)
             // 1b. Clear notice when not signed in to MicroIDE Cloud (so user knows 2048B demo build is not real firmware)
             if (!useOfflineMode && !isCloudSignedIn) {
                 Surface(
@@ -471,7 +440,8 @@ fun BuildScreen(
                             actionScope.launch {
                                 onRefreshAuth?.invoke()
                                 val key = "mobile-${boardSpec.id}-${EpochClock.System.nowMillis()}"
-                                workflowProvider().start(boardSpec.compileFqbn, "project/sketch.ino", key, lockedDependencies)
+                                val files = readWorkspaceSources(fileStore, unsavedSources)
+                                workflowProvider().startWithSources(boardSpec.compileFqbn, files, key, lockedDependencies)
                             }
                         }
                     },

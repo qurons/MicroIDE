@@ -101,6 +101,15 @@ public class JdbcJobQueue implements JobQueue {
     }
 
     @Override
+    public boolean failTerminal(String jobId, String workerId, String error, Instant now) {
+        int updated = jdbc.update(
+                "UPDATE job_queue SET state = 'DEAD', worker_id = NULL, lease_expires_at = NULL, last_error = ?, updated_at = ? "
+                        + "WHERE id = ? AND state = 'LEASED' AND worker_id = ?",
+                error, Timestamp.from(now), jobId, workerId);
+        return updated == 1;
+    }
+
+    @Override
     public boolean cancel(String jobId, Instant now) {
         int updated = jdbc.update(
                 "UPDATE job_queue SET state = 'CANCELLED', worker_id = NULL, lease_expires_at = NULL, updated_at = ? "

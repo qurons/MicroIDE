@@ -115,8 +115,51 @@ class KtorBuildApiTest {
     }
 
     @Test
-    fun httpErrorMapsToBuildApiUnavailableException() = runTest {
+    fun uploadSourcePostsZipArchiveToSourcesEndpoint() = runTest {
+        val zip = WorkspaceZipPacker.pack(mapOf("src/main.ino" to "void setup(){}\nvoid loop(){}\n"))
+        val buildApi = api {
+            respond(
+                """{"sourceRef":"sources/abc123.zip","sizeBytes":${zip.size},"sha256":"deadbeef"}""",
+                HttpStatusCode.Created,
+                jsonHeaders,
+            )
+        }
+        val snap = buildApi.uploadSource(zip)
+        assertEquals("sources/abc123.zip", snap.sourceRef)
+        assertEquals("POST", seen.single().first)
+        assertTrue(seen.single().second.endsWith("/api/v1/builds/sources"))
+        assertEquals("Bearer jwt-abc", seen.single().third["Authorization"])
+    }
+
+    @Test
+    fun downloadArtifactVerifiesSha256HeaderAndRejectsCorruption() = runTest {
+        val firmware = byteArrayOf(0xE9.toByte(), 0x01, 0x02, 0x03)
+        val validSha = Sha256Digest.hex(firmware)
+
+        val okApi = api {
+            respond(
+                firmware,
+                HttpStatusCode.OK,
+                headersOf("Content-Type" to listOf("application/octet-stream"), "X-Checksum-Sha256" to listOf(validSha)),
+            )
+        }
+        assertContentEquals(firmware, okApi.downloadArtifact("b-1"))
+
+        val tamperedApi = api {
+            respond(
+                firmware,
+                HttpStatusCode.OK,
+                headersOf("Content-Type" to listOf("application/octet-stream"), "X-Checksum-Sha256" to listOf("0".repeat(64))),
+            )
+        }
+        val err = assertFailsWith<BuildApiHttpException> { tamperedApi.downloadArtifact("b-1") }
+        assertEquals(502, err.statusCode)
+    }
+
+    @Test
+    fun httpErrorMapsToTypedBuildApiHttpException() = runTest {
         val buildApi = api { respond("unauthorized", HttpStatusCode.Unauthorized, jsonHeaders) }
-        assertFailsWith<BuildApiUnavailableException> { buildApi.status("b-1") }
+        val err = assertFailsWith<BuildApiHttpException> { buildApi.status("b-1") }
+        assertEquals(401, err.statusCode)
     }
 }

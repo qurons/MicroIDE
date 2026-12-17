@@ -28,6 +28,8 @@ import static com.microide.backend.build.BuildException.Kind.VALIDATION;
 public class BuildService {
 
     private static final Duration ARTIFACT_RETENTION = Duration.ofDays(30);
+    private static final Duration SOURCE_RETENTION = Duration.ofHours(24);
+    private static final int MAX_SOURCE_BYTES = 5 * 1024 * 1024;
 
     private final BuildRepository repository;
     private final ObjectStorage storage;
@@ -44,6 +46,25 @@ public class BuildService {
         this.metrics = metrics;
     }
 
+    public record SourceSnapshotDto(String sourceRef, long sizeBytes, String sha256) {
+    }
+
+    /** Uploads an immutable ZIP snapshot of the user's project workspace to S3 (P0-01 / P2-03). */
+    public SourceSnapshotDto uploadSource(String ownerId, byte[] zipBytes) {
+        if (zipBytes == null || zipBytes.length == 0) {
+            throw new BuildException(VALIDATION, "source archive must not be empty");
+        }
+        if (zipBytes.length > MAX_SOURCE_BYTES) {
+            throw new BuildException(VALIDATION, "source archive exceeds 5 MiB limit");
+        }
+        if (zipBytes.length < 4 || zipBytes[0] != 'P' || zipBytes[1] != 'K' || zipBytes[2] != 3 || zipBytes[3] != 4) {
+            throw new BuildException(VALIDATION, "source archive must be a valid ZIP");
+        }
+        String key = "sources/" + UUID.randomUUID() + ".zip";
+        StoredObject stored = storage.put(ownerId, key, zipBytes, null, SOURCE_RETENTION);
+        return new SourceSnapshotDto(stored.key(), stored.sizeBytes(), stored.sha256());
+    }
+
     public BuildJob create(String ownerId, String idempotencyKey, CreateBuildRequest request) {
         if (request == null || isBlank(request.boardFqbn())) {
             throw new BuildException(VALIDATION, "boardFqbn is required");
@@ -51,6 +72,7 @@ public class BuildService {
         if (isBlank(request.sourceRef())) {
             throw new BuildException(VALIDATION, "sourceRef is required");
         }
+        validateSourceRef(request.sourceRef());
         Optional<BuildJob> existing = repository.findByIdempotencyKey(ownerId, idempotencyKey);
         if (existing.isPresent()) {
             return existing.get();
@@ -98,8 +120,15 @@ public class BuildService {
         return running;
     }
 
+    public boolean isCancelled(String id) {
+        return repository.find(id).map(j -> j.status() == BuildStatus.CANCELLED).orElse(false);
+    }
+
     public BuildJob succeed(String id, byte[] artifact) {
         BuildJob job = requireById(id);
+        if (job.status() == BuildStatus.CANCELLED) {
+            return job;
+        }
         if (job.status() != BuildStatus.RUNNING) {
             throw new BuildException(INVALID_TRANSITION, "cannot succeed a " + job.status() + " build");
         }
@@ -184,5 +213,16 @@ public class BuildService {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private static void validateSourceRef(String ref) {
+        if (ref.length() > 512
+                || ref.contains("|")
+                || ref.contains("..")
+                || ref.contains("\\")
+                || ref.startsWith("/")
+                || ref.chars().anyMatch(ch -> ch < 32)) {
+            throw new BuildException(VALIDATION, "sourceRef must be a safe opaque object key");
+        }
     }
 }

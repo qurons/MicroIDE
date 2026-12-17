@@ -10,6 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.microide.backend.auth.AuthFilter;
 import com.microide.backend.storage.Checksums;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,12 +72,27 @@ class BuildWorkerRunnerIT {
                 .andReturn();
         String token = json.readTree(authRes.getResponse().getContentAsString()).get("accessToken").asString();
 
-        // 2. Submit Cloud Build
+        // 2. Upload real workspace ZIP source snapshot (P0-01)
+        ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipOut)) {
+            zos.putNextEntry(new ZipEntry("src/main.ino"));
+            zos.write("void setup(){}\nvoid loop(){}\n".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        MvcResult uploadRes = mvc.perform(post("/api/v1/builds/sources")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/zip")
+                        .content(zipOut.toByteArray()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sourceRef = json.readTree(uploadRes.getResponse().getContentAsString()).get("sourceRef").asString();
+
+        // 3. Submit Cloud Build with uploaded sourceRef
         MvcResult createRes = mvc.perform(post("/api/v1/builds")
                         .header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "worker-it-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"boardFqbn\":\"esp32:esp32:esp32s3\",\"sourceRef\":\"src/main.ino\"}"))
+                        .content("{\"boardFqbn\":\"esp32:esp32:esp32s3\",\"sourceRef\":\"" + sourceRef + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         String buildId = json.readTree(createRes.getResponse().getContentAsString()).get("id").asString();

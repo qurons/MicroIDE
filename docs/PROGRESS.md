@@ -1,6 +1,6 @@
 # MicroIDE — task holati
 
-Oxirgi yangilanish: 2026-12-15. Status qoidalari: [TASK_BACKLOG.md §0.4](../TASK_BACKLOG.md).
+Oxirgi yangilanish: 2026-12-17. Status qoidalari: [TASK_BACKLOG.md §0.4](../TASK_BACKLOG.md).
 
 | Task | Nomi | Status | Natija / izoh |
 |---|---|---|---|
@@ -86,6 +86,11 @@ iOS target'lar Windows'da kompilyatsiya qilinmaydi — tekshirilmagan.
 |---|---|
 | `mobile: ./gradlew testAndroidHostTest :core:common:iosSimulatorArm64Test :feature:files:iosSimulatorArm64Test :androidApp:assembleDebug :androidApp:assembleRelease :shared:linkDebugFrameworkIosSimulatorArm64` | BUILD SUCCESSFUL, **271+ Android host test** (62 suite, 0 failure) + **iOS Simulator KMP testlar** (`IosDiskProjectFileStoreTest`), Debug + R8 Release APK, **Obsidian Chip + `</>`** adaptive/PNG/iOS AppIcon, UZ/RU/EN + Profil + Delete Account, va **`xcodebuild` iPhone 18 Pro Simulator** tasdig'i |
 | `backend: ./gradlew test bootJar` (Docker RUNNING) | BUILD SUCCESSFUL, **143 test** (39 suite, 0 failure; 8 ixtiyoriy hardware/CLI skip) — real **PostgreSQL 17** Flyway `V1..V7`, `PBKDF2-SHA256` Register/Login/Profile/Delete Account, `BuildWorkerRunnerIT`, **Obsidian Studio Web Portal & Admin Console** (`/`, `/admin`) + `Dockerfile.worker` (`arduino-cli`) + `infra/docker-compose.prod.yml` (Caddy Auto-HTTPS) |
+
+## Oxirgi tekshiruv natijalari (2026-12-17 — Audit Remediation & Real ESP32-S3 OTG)
+
+- **Real Hardware (ESP32-S3 DevKitC-1 + WCH CH343 `1A86:55D3` + HONOR Android 16):** Cloud Build → 287 KB ESP32-S3 firmware download → `EspSerialUploader` (`esptool.py` SLIP/ROM protokol) orqali real USB OTG flash muvaffaqiyatli tasdiqlandi. Arduino AVR (Uno/Nano) Intel HEX parser va STK500v1/Optiboot protokoli unit-testlangan (`FakeArduinoBootloader`); jismoniy Uno/Nano hardware testi kutilmoqda.
+- **P0/P1 Audit yopilgan bandlar:** Real workspace ZIP snapshot upload (`POST /api/v1/builds/sources`, `WorkspaceZipPacker`, `SOURCE_NOT_FOUND` fallback olib tashlandi), API/Worker konteyner ajratish (`backend` vs `worker`, `MICROIDE_JWT_SECRET` worker'dan chiqarildi, `arduino-cli` env sanitizatsiya + 120s timeout), self-register auto-ADMIN olib tashlandi (`Role.USER` only), AVR Intel HEX parser + STK500v1 Optiboot, iOS Keychain CF ownership (`kCFTypeDictionary*CallBacks`), queue cancel/terminal-fail/lease-heartbeat/reaper, hardened ZIP extraction, S3 account-delete purge + retention sweeper + deleted-account refresh rejection, typed HTTP error mapping + artifact SHA-256 verification, CI Trivy real production image scan (`Dockerfile` + `Dockerfile.worker`), deploy mandatory backup verification, va v1.0 da tugallanmagan Offline Local tugmasi yashirildi.
 
 MI-120 sof logikasi (katalog, board geyristikasi, reducer, permission-denied + detach fake-transport) unit-testlangan. MI-121 sof qatlami (settings, line-ending, framer, byte formatter, driver planner, EchoLoopback two-way + clean close) unit-testlangan. MI-122 monitor qatlami (SerialLogBuffer backpressure/pause/export/timestamp, SerialMonitor two-way echo + pause-drop + clear + disconnect status) unit-testlangan. MI-012 DI/navigation (`NavigatorTest`, `AppGraphTest`) unit-testlangan. MI-014 SQLDelight `core/db` CRUD + migration + preferences real JVM SQLite host-test'da o'tdi. Real USB serial board'da attach/permission/detach va jonli bulk/control almashinuvi bu muhitda USB Host bo'lmagani uchun bajarilmadi — MI-155 hardware bosqichiga qoldirildi.
 

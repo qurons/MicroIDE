@@ -1,8 +1,10 @@
 package com.microide.feature.build.workflow
 
 import com.microide.feature.build.api.BuildApi
+import com.microide.feature.build.api.BuildApiHttpException
 import com.microide.feature.build.api.BuildApiUnavailableException
 import com.microide.feature.build.api.BuildLockedDependency
+import com.microide.feature.build.api.WorkspaceZipPacker
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
 import com.microide.feature.usb.upload.Stk500Uploader
@@ -31,6 +33,30 @@ class BuildWorkflow(
     val state: StateFlow<BuildWorkflowState> = _state.asStateFlow()
 
     private var currentId: String? = null
+
+    /**
+     * Packs the user's real workspace source files into an immutable ZIP archive, uploads it to
+     * `POST /api/v1/builds/sources`, and launches the cloud build against that exact snapshot (P0-01).
+     */
+    suspend fun startWithSources(
+        boardFqbn: String,
+        sources: Map<String, String>,
+        idempotencyKey: String?,
+        lockedDependencies: List<BuildLockedDependency> = emptyList(),
+    ) {
+        _state.value = BuildWorkflowState.Submitting
+        try {
+            val zipBytes = WorkspaceZipPacker.pack(sources)
+            val snapshot = api.uploadSource(zipBytes)
+            start(boardFqbn, snapshot.sourceRef, idempotencyKey, lockedDependencies)
+        } catch (e: BuildApiHttpException) {
+            _state.value = BuildWorkflowState.Failed("http-${e.statusCode}", listOf("HTTP ${e.statusCode}: ${e.message}"))
+        } catch (e: BuildApiUnavailableException) {
+            _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
+        } catch (e: IllegalArgumentException) {
+            _state.value = BuildWorkflowState.Failed("invalid-source", listOf(e.message ?: "Invalid workspace sources"))
+        }
+    }
 
     suspend fun start(
         boardFqbn: String,
@@ -76,6 +102,8 @@ class BuildWorkflow(
                 "CANCELLED" -> _state.value = BuildWorkflowState.Cancelled(status.id)
                 else -> _state.value = BuildWorkflowState.Failed(status.id, logs + "build did not finish in time")
             }
+        } catch (e: BuildApiHttpException) {
+            _state.value = BuildWorkflowState.Failed("http-${e.statusCode}", listOf("HTTP ${e.statusCode}: ${e.message}"))
         } catch (e: BuildApiUnavailableException) {
             _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
         }
@@ -86,6 +114,8 @@ class BuildWorkflow(
         try {
             api.cancel(id)
             _state.value = BuildWorkflowState.Cancelled(id)
+        } catch (e: BuildApiHttpException) {
+            _state.value = BuildWorkflowState.Failed("http-${e.statusCode}", listOf("HTTP ${e.statusCode}: ${e.message}"))
         } catch (e: BuildApiUnavailableException) {
             _state.value = BuildWorkflowState.Offline(e.message ?: "backend unreachable")
         }

@@ -25,6 +25,7 @@ import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
 import com.microide.feature.build.api.InMemoryBuildApi
 import com.microide.feature.build.api.KtorBuildApi
+import com.microide.feature.build.api.SourceSnapshotDto
 import com.microide.feature.build.offline.OfflineBuildOrchestrator
 import com.microide.feature.build.offline.ToolchainRunner
 import com.microide.feature.build.ui.BuildSessionState
@@ -392,6 +393,7 @@ class AppGraph(
             ?: object : BuildApi {
                 private fun unavailable(): Nothing =
                     throw BuildApiUnavailableException("backend baseUrl not configured")
+                override suspend fun uploadSource(zipBytes: ByteArray): SourceSnapshotDto = unavailable()
                 override suspend fun create(
                     boardFqbn: String,
                     sourceRef: String,

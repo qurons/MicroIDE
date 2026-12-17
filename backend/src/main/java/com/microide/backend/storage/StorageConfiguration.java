@@ -1,6 +1,11 @@
 package com.microide.backend.storage;
 
+import jakarta.annotation.PreDestroy;
 import java.net.URI;
+import java.time.Instant;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,6 +92,46 @@ public class StorageConfiguration {
             ensureBucketExists(s3Client, bucket);
         }
         return new S3ObjectStorageAdapter(s3Client, s3Presigner, bucket);
+    }
+
+    @Bean
+    StorageRetentionSweeper storageRetentionSweeper(
+            ObjectStorage storage,
+            @Value("${microide.storage.purge-interval-seconds:3600}") long purgeIntervalSeconds) {
+        return new StorageRetentionSweeper(storage, purgeIntervalSeconds);
+    }
+
+    static final class StorageRetentionSweeper {
+        private final ScheduledExecutorService scheduler;
+
+        StorageRetentionSweeper(ObjectStorage storage, long intervalSeconds) {
+            if (intervalSeconds <= 0) {
+                this.scheduler = null;
+                return;
+            }
+            this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "microide-storage-retention-sweeper");
+                t.setDaemon(true);
+                return t;
+            });
+            this.scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    int purged = storage.purgeExpired(Instant.now());
+                    if (purged > 0) {
+                        log.info("Purged {} expired objects from object storage", purged);
+                    }
+                } catch (Exception e) {
+                    log.warn("Storage retention purge failed: {}", e.getMessage());
+                }
+            }, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+        }
+
+        @PreDestroy
+        void stop() {
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
+        }
     }
 
     private static void ensureBucketExists(S3Client s3Client, String bucket) {

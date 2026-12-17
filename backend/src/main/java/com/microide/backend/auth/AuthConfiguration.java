@@ -1,5 +1,6 @@
 package com.microide.backend.auth;
 
+import com.microide.backend.storage.ObjectStorage;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -47,8 +48,12 @@ public class AuthConfiguration {
     }
 
     @Bean
-    AuthService authService(UserAccountRepository users, TokenService tokens, PasswordHasher hasher) {
-        return new AuthService(users, tokens, hasher);
+    AuthService authService(
+            UserAccountRepository users,
+            TokenService tokens,
+            PasswordHasher hasher,
+            ObjectProvider<ObjectStorage> storageProvider) {
+        return new AuthService(users, tokens, hasher, storageProvider.getIfAvailable());
     }
 
     @Bean

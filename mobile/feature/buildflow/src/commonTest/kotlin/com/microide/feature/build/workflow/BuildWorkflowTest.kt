@@ -1,10 +1,12 @@
 package com.microide.feature.build.workflow
 
 import com.microide.feature.build.api.BuildApi
+import com.microide.feature.build.api.BuildApiHttpException
 import com.microide.feature.build.api.BuildApiUnavailableException
 import com.microide.feature.build.api.BuildDto
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.BuildLogDto
+import com.microide.feature.build.api.SourceSnapshotDto
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.Stk500Uploader
 import com.microide.feature.usb.upload.UploaderRegistry
@@ -24,16 +26,27 @@ class BuildWorkflowTest {
         private val logs: List<BuildLogDto>,
         private val artifact: ByteArray,
         private val createFails: Boolean = false,
+        private val createHttpError: Int? = null,
     ) : BuildApi {
         private var i = 0
         var lastLockedDependencies: List<BuildLockedDependency> = emptyList()
+        var lastSourceRef: String? = null
+        var uploadedZipSize: Int = 0
+
+        override suspend fun uploadSource(zipBytes: ByteArray): SourceSnapshotDto {
+            uploadedZipSize = zipBytes.size
+            return SourceSnapshotDto("sources/uploaded-1.zip", zipBytes.size.toLong(), "sha-zip")
+        }
+
         override suspend fun create(
             boardFqbn: String,
             sourceRef: String,
             idempotencyKey: String?,
             lockedDependencies: List<BuildLockedDependency>,
         ): BuildDto {
+            if (createHttpError != null) throw BuildApiHttpException(createHttpError, "unauthorized")
             if (createFails) throw BuildApiUnavailableException("no network")
+            lastSourceRef = sourceRef
             lastLockedDependencies = lockedDependencies
             return create
         }
@@ -117,6 +130,8 @@ class BuildWorkflowTest {
         val seenAfter = mutableListOf<Long?>()
         val api = object : BuildApi {
             private var polls = 0
+            override suspend fun uploadSource(zipBytes: ByteArray) =
+                SourceSnapshotDto("sources/inc.zip", zipBytes.size.toLong(), "sha")
             override suspend fun create(
                 boardFqbn: String,
                 sourceRef: String,
@@ -154,6 +169,8 @@ class BuildWorkflowTest {
     @Test
     fun midBuildNetworkDropTransitionsToOffline() = runTest {
         val api = object : BuildApi {
+            override suspend fun uploadSource(zipBytes: ByteArray) =
+                SourceSnapshotDto("sources/drop.zip", zipBytes.size.toLong(), "sha")
             override suspend fun create(
                 boardFqbn: String,
                 sourceRef: String,
@@ -187,5 +204,44 @@ class BuildWorkflowTest {
 
         assertIs<BuildWorkflowState.Succeeded>(workflow.state.value)
         assertEquals(lock, api.lastLockedDependencies)
+    }
+
+    @Test
+    fun startWithSourcesUploadsZipAndPassesReturnedSourceRef() = runTest {
+        val api = ScriptedBuildApi(
+            create = BuildDto("b-src", "QUEUED"),
+            statuses = listOf(BuildDto("b-src", "SUCCEEDED")),
+            logs = emptyList(),
+            artifact = ByteArray(32),
+        )
+        val workflow = BuildWorkflow(api, registry(), delay = { })
+
+        workflow.startWithSources(
+            "esp32:esp32:esp32s3",
+            mapOf("src/main.ino" to "void setup(){}\nvoid loop(){}\n"),
+            "k-src",
+        )
+
+        assertIs<BuildWorkflowState.Succeeded>(workflow.state.value)
+        assertTrue(api.uploadedZipSize > 30)
+        assertEquals("sources/uploaded-1.zip", api.lastSourceRef)
+    }
+
+    @Test
+    fun http401TransitionsToFailedInsteadOfOffline() = runTest {
+        val api = ScriptedBuildApi(
+            create = BuildDto("b-unauth", "QUEUED"),
+            statuses = emptyList(),
+            logs = emptyList(),
+            artifact = ByteArray(0),
+            createHttpError = 401,
+        )
+        val workflow = BuildWorkflow(api, registry(), delay = { })
+
+        workflow.start("esp32:esp32:esp32s3", "sources/x.zip", "k-401")
+
+        val state = workflow.state.value
+        assertIs<BuildWorkflowState.Failed>(state)
+        assertTrue(state.diagnostics.any { it.contains("401") })
     }
 }

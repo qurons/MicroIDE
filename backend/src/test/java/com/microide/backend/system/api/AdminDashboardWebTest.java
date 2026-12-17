@@ -9,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.microide.backend.auth.AuthFilter;
+import com.microide.backend.auth.Role;
+import com.microide.backend.auth.TokenService;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,59 +62,48 @@ class AdminDashboardWebTest {
     }
 
     @Test
-    void adminOverviewEnforces401And403AndAllowsFirstRegisteredAdmin() throws Exception {
+    void adminOverviewEnforces401And403AndNeverAutoGrantsAdminOnRegister() throws Exception {
         // 1. Unauthenticated -> 401
         mvc.perform(get("/api/v1/admin/overview")).andExpect(status().isUnauthorized());
 
-        // 2. First registered user receives ADMIN + USER -> 200 OK
+        // 2. First registered user receives USER only (P0-03: never auto-ADMIN on public register) -> 403 Forbidden
         MvcResult first = mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "email": "founder@microide.uz",
                                   "password": "FounderPassword!1",
-                                  "displayName": "Founder Admin",
-                                  "username": "founder_admin"
+                                  "displayName": "Founder User",
+                                  "username": "founder_user"
                                 }
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn();
-        String adminToken = json.readTree(first.getResponse().getContentAsString()).get("accessToken").asString();
+        String firstUserToken = json.readTree(first.getResponse().getContentAsString()).get("accessToken").asString();
 
-        // Trigger a build so overview + GET /builds return real items
+        mvc.perform(get("/api/v1/admin/overview").header("Authorization", "Bearer " + firstUserToken))
+                .andExpect(status().isForbidden());
+
+        // Trigger a build as the regular user so overview + GET /builds return real items
         mvc.perform(post("/api/v1/builds")
-                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Authorization", "Bearer " + firstUserToken)
                         .header("Idempotency-Key", "admin-test-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"boardFqbn\":\"esp32:esp32:esp32s3\",\"sourceRef\":\"src/main.ino\"}"))
+                        .content("{\"boardFqbn\":\"esp32:esp32:esp32s3\",\"sourceRef\":\"sources/test.zip\"}"))
                 .andExpect(status().isCreated());
 
-        mvc.perform(get("/api/v1/builds").header("Authorization", "Bearer " + adminToken))
+        mvc.perform(get("/api/v1/builds").header("Authorization", "Bearer " + firstUserToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
+
+        // 3. Explicit operator-issued ADMIN token -> 200 OK
+        TokenService tokenService = context.getBean(TokenService.class);
+        String adminToken = tokenService.issue("operator-admin", Set.of(Role.USER, Role.ADMIN)).accessToken();
 
         mvc.perform(get("/api/v1/admin/overview").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalUsers").value(1))
                 .andExpect(jsonPath("$.recentBuildCount").value(1))
                 .andExpect(jsonPath("$.recentUsers[0].email").value("founder@microide.uz"));
-
-        // 3. Second registered user gets USER only -> 403 Forbidden on /admin/overview
-        MvcResult second = mvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "email": "student@microide.uz",
-                                  "password": "StudentPassword!1",
-                                  "displayName": "Student User",
-                                  "username": "student_user"
-                                }
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String userToken = json.readTree(second.getResponse().getContentAsString()).get("accessToken").asString();
-
-        mvc.perform(get("/api/v1/admin/overview").header("Authorization", "Bearer " + userToken))
-                .andExpect(status().isForbidden());
     }
 }

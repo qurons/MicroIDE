@@ -61,6 +61,16 @@ class BuildController {
         this.queue = queue;
     }
 
+    @PostMapping(value = "/sources", consumes = {MediaType.APPLICATION_OCTET_STREAM_VALUE, "application/zip"})
+    ResponseEntity<BuildService.SourceSnapshotDto> uploadSource(
+            @RequestBody byte[] zipBytes,
+            HttpServletRequest httpRequest) {
+        String userId = principal(httpRequest).userId();
+        BuildService.SourceSnapshotDto snapshot = service.uploadSource(userId, zipBytes);
+        audit.record(userId, "build.source.upload", "source", snapshot.sourceRef(), AuditEvent.AuditOutcome.SUCCESS);
+        return ResponseEntity.status(HttpStatus.CREATED).body(snapshot);
+    }
+
     @PostMapping
     ResponseEntity<BuildJob> create(
             @RequestBody CreateBuildRequest request,
@@ -90,6 +100,9 @@ class BuildController {
     BuildJob cancel(@PathVariable String id, HttpServletRequest httpRequest) {
         String userId = principal(httpRequest).userId();
         BuildJob cancelled = service.cancel(userId, id);
+        if (queue != null) {
+            queue.cancel(id, Instant.now());
+        }
         audit.record(userId, "build.cancel", "build", id, AuditEvent.AuditOutcome.SUCCESS);
         return cancelled;
     }

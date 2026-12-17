@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import tools.jackson.databind.ObjectMapper;
@@ -93,6 +94,10 @@ public class TokenService {
     }
 
     public TokenPair refresh(String refreshToken) {
+        return refresh(refreshToken, null);
+    }
+
+    public TokenPair refresh(String refreshToken, Predicate<String> accountActive) {
         Map<String, Object> c = verifyClaims(refreshToken);
         if (!"refresh".equals(c.get("type"))) {
             throw new UnauthorizedException("not a refresh token");
@@ -102,8 +107,11 @@ public class TokenService {
             throw new UnauthorizedException("refresh token revoked or replayed");
         }
         long expSec = ((Number) c.get("exp")).longValue();
-        refreshStore.revoke(jti, Instant.ofEpochSecond(expSec)); // rotation: the presented refresh token is now single-use
         AuthPrincipal principal = principalFrom(c);
+        refreshStore.revoke(jti, Instant.ofEpochSecond(expSec)); // rotation: the presented refresh token is now single-use
+        if (accountActive != null && !accountActive.test(principal.userId())) {
+            throw new UnauthorizedException("account no longer exists");
+        }
         return issue(principal.userId(), principal.roles());
     }
 

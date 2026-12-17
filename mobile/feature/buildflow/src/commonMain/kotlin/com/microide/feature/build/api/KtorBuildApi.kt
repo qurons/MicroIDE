@@ -29,6 +29,14 @@ class KtorBuildApi(
     private val token: String,
 ) : BuildApi {
 
+    override suspend fun uploadSource(zipBytes: ByteArray): SourceSnapshotDto = guard {
+        client.post("$baseUrl/builds/sources") {
+            authorize()
+            contentType(ContentType.Application.Zip)
+            setBody(zipBytes)
+        }.body<SourceSnapshotWire>().toDto()
+    }
+
     override suspend fun create(
         boardFqbn: String,
         sourceRef: String,
@@ -85,9 +93,21 @@ class KtorBuildApi(
     }
 
     override suspend fun downloadArtifact(buildId: String): ByteArray = guard {
-        client.get("$baseUrl/builds/$buildId/artifact/download") {
+        val response = client.get("$baseUrl/builds/$buildId/artifact/download") {
             authorize()
-        }.body<ByteArray>()
+        }
+        val bytes = response.body<ByteArray>()
+        val expectedSha = response.headers["X-Checksum-Sha256"]?.trim()?.lowercase()
+        if (!expectedSha.isNullOrBlank()) {
+            val actualSha = Sha256Digest.hex(bytes)
+            if (actualSha != expectedSha) {
+                throw BuildApiHttpException(
+                    502,
+                    "Artifact integrity verification failed (SHA-256 mismatch: expected $expectedSha, got $actualSha)",
+                )
+            }
+        }
+        bytes
     }
 
     private fun HttpRequestBuilder.authorize() = header(HttpHeaders.Authorization, "Bearer $token")
@@ -97,8 +117,19 @@ class KtorBuildApi(
             block()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: BuildApiHttpException) {
+            throw e
         } catch (e: ResponseException) {
-            throw BuildApiUnavailableException("build server http ${e.response.status.value}")
+            val code = e.response.status.value
+            val detail = when (code) {
+                401 -> "Session expired or unauthorized — please sign in again"
+                403 -> "Access forbidden by build server"
+                404 -> "Build resource not found"
+                429 -> "Rate limit exceeded — wait a moment and retry"
+                else -> runCatching { e.response.bodyAsText().take(200) }.getOrNull()?.ifBlank { null }
+                    ?: "Build server error"
+            }
+            throw BuildApiHttpException(code, detail)
         } catch (e: Exception) {
             throw BuildApiUnavailableException(e.message ?: "build server unreachable")
         }
@@ -112,6 +143,15 @@ class KtorBuildApi(
                 token,
             )
     }
+}
+
+@Serializable
+private data class SourceSnapshotWire(
+    val sourceRef: String,
+    val sizeBytes: Long = 0,
+    val sha256: String = "",
+) {
+    fun toDto(): SourceSnapshotDto = SourceSnapshotDto(sourceRef = sourceRef, sizeBytes = sizeBytes, sha256 = sha256)
 }
 
 @Serializable

@@ -126,6 +126,22 @@ public class InMemoryObjectStorage implements ObjectStorage {
         return purged;
     }
 
+    @Override
+    public int deleteAllByOwner(String ownerId) {
+        String owner = ObjectKey.requireSafe(ownerId, "ownerId");
+        String prefix = owner + "/";
+        int deleted = 0;
+        for (String key : objects.keySet()) {
+            if (key.startsWith(prefix)) {
+                if (objects.remove(key) != null) {
+                    deleted++;
+                }
+            }
+        }
+        grants.values().removeIf(grant -> owner.equals(grant.ownerId()));
+        return deleted;
+    }
+
     /**
      * Resolves an object within {@code ownerId}'s namespace. A key that exists only under another owner is
      * reported as {@link StorageException.Kind#NOT_FOUND} so callers never learn whether the object exists

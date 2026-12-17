@@ -198,6 +198,26 @@ public class S3ObjectStorageAdapter implements ObjectStorage {
         return purged;
     }
 
+    @Override
+    public int deleteAllByOwner(String ownerId) {
+        String prefix = ObjectKey.requireSafe(ownerId, "ownerId") + "/";
+        int deleted = 0;
+        String continuation = null;
+        do {
+            ListObjectsV2Request.Builder req = ListObjectsV2Request.builder().bucket(bucket).prefix(prefix);
+            if (continuation != null) {
+                req.continuationToken(continuation);
+            }
+            ListObjectsV2Response page = s3.listObjectsV2(req.build());
+            for (S3Object obj : page.contents()) {
+                s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(obj.key()).build());
+                deleted++;
+            }
+            continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
+        } while (continuation != null);
+        return deleted;
+    }
+
     private HeadObjectResponse head(String ownerId, String key) {
         try {
             return s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(objectKey(ownerId, key)).build());

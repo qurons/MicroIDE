@@ -16,6 +16,15 @@ class InMemoryBuildApi(
     private val builds = MutableStateFlow<Map<String, Int>>(emptyMap()) // id -> poll count
     private var nextId = 0
 
+    override suspend fun uploadSource(zipBytes: ByteArray): SourceSnapshotDto {
+        val id = ++nextId
+        return SourceSnapshotDto(
+            sourceRef = "sources/local-$id.zip",
+            sizeBytes = zipBytes.size.toLong(),
+            sha256 = Sha256Digest.hex(zipBytes),
+        )
+    }
+
     override suspend fun create(
         boardFqbn: String,
         sourceRef: String,

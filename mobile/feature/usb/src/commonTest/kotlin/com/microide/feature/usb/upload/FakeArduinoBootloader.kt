@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * Test double for the ATmega16U2 Arduino bootloader (MI-125). Parses each STK500 v1 command, validates the
- * page CRC the uploader computed, and replies with the expected `STK_INSYNC` + status bytes so the full
- * page-flashing sequence runs without hardware. `failSync` / `failPageStatus` exercise the error paths.
+ * Byte-exact STK500v1 / Optiboot test double (MI-125 / P0-04). Validates `CRC_EOP (0x20)` framing,
+ * 16-bit LE word addressing (`0x55`), and flash page writes (`0x64 lenHi lenLo 'F' <data> 0x20`),
+ * capturing the programmed flash bytes so tests can assert exact binary content after Intel HEX decoding.
  */
 class FakeArduinoBootloader(
     private val failSync: Boolean = false,
@@ -27,51 +27,56 @@ class FakeArduinoBootloader(
 
     var syncCount = 0
         private set
+    var enterProgModeCount = 0
+        private set
     var loadAddressCount = 0
         private set
-    var pageLoadCount = 0
+    var pageProgCount = 0
         private set
-    var pageEraseCount = 0
-        private set
-    var pageWriteCount = 0
-        private set
-    var leaveBootCount = 0
+    var leaveProgModeCount = 0
         private set
     var totalPageBytes = 0
         private set
-    var lastCrcValid = true
-        private set
+    val programmedAddresses = mutableListOf<Int>()
+    val programmedBytes = mutableListOf<Byte>()
 
     override suspend fun write(bytes: ByteArray): AppResult<Unit> {
         if (bytes.isEmpty()) return AppResult.success(Unit)
-        when (bytes[0].toInt() and 0xFF) {
-            CM_GET_SYNC -> {
+        val op = bytes[0].toInt() and 0xFF
+        val eop = bytes.last().toInt() and 0xFF
+        if (eop != CRC_EOP) {
+            reply(STK_NOSYNC)
+            return AppResult.success(Unit)
+        }
+        when (op) {
+            STK_GET_SYNC -> {
                 syncCount++
                 if (!failSync) reply(STK_OK)
             }
-            CM_LOAD_ADDRESS -> {
+            STK_ENTER_PROGMODE -> {
+                enterProgModeCount++
+                reply(STK_OK)
+            }
+            STK_LOAD_ADDRESS -> {
+                require(bytes.size == 4) { "STK_LOAD_ADDRESS expects 4 bytes" }
+                val wordAddr = (bytes[1].toInt() and 0xFF) or ((bytes[2].toInt() and 0xFF) shl 8)
+                programmedAddresses += wordAddr
                 loadAddressCount++
                 reply(STK_OK)
             }
-            CM_LOAD_PAGE -> {
-                pageLoadCount++
+            STK_PROG_PAGE -> {
+                pageProgCount++
                 val size = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
-                val data = bytes.copyOfRange(3, 3 + size)
-                val crc = ((bytes[3 + size].toInt() and 0xFF) shl 8) or (bytes[4 + size].toInt() and 0xFF)
+                val memType = bytes[3].toInt() and 0xFF
+                require(memType == MEMTYPE_FLASH) { "Expected flash memtype 'F' (0x46), got 0x${memType.toString(16)}" }
+                require(bytes.size == 4 + size + 1) { "STK_PROG_PAGE frame size mismatch" }
+                val data = bytes.copyOfRange(4, 4 + size)
                 totalPageBytes += size
-                lastCrcValid = crc == crc16(data)
+                data.forEach { programmedBytes += it }
                 reply(if (failPageStatus != 0) failPageStatus else STK_OK)
             }
-            CM_PAGE_ERASE -> {
-                pageEraseCount++
-                reply(STK_OK)
-            }
-            CM_PAGE_WRITE -> {
-                pageWriteCount++
-                reply(STK_OK)
-            }
-            CM_LEAVE_BOOT -> {
-                leaveBootCount++
+            STK_LEAVE_PROGMODE -> {
+                leaveProgModeCount++
                 reply(STK_OK)
             }
         }
@@ -83,13 +88,15 @@ class FakeArduinoBootloader(
     }
 
     private companion object {
-        const val CM_GET_SYNC = 0x30
-        const val CM_LOAD_ADDRESS = 0x46
-        const val CM_PAGE_ERASE = 0x47
-        const val CM_PAGE_WRITE = 0x48
-        const val CM_LOAD_PAGE = 0x64
-        const val CM_LEAVE_BOOT = 0x55
-        const val STK_INSYNC = 0x14
         const val STK_OK = 0x10
+        const val STK_INSYNC = 0x14
+        const val STK_NOSYNC = 0x15
+        const val CRC_EOP = 0x20
+        const val STK_GET_SYNC = 0x30
+        const val STK_ENTER_PROGMODE = 0x50
+        const val STK_LEAVE_PROGMODE = 0x51
+        const val STK_LOAD_ADDRESS = 0x55
+        const val STK_PROG_PAGE = 0x64
+        const val MEMTYPE_FLASH = 0x46
     }
 }

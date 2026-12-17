@@ -10,31 +10,47 @@ import com.microide.backend.shared.web.CorrelationIds;
 import com.microide.backend.storage.Checksums;
 import com.microide.backend.storage.ObjectStorage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.slf4j.MDC;
 
 /**
- * End-to-end build pipeline (MI-116/MI-117) wiring the layers: submit creates a build via {@link BuildService}
- * (MI-114 service, MI-110 state machine) and enqueues a job on the {@link JobQueue} (MI-113); {@link #processNext}
- * claims it, runs the {@link Compiler} (MI-111), streams diagnostics, and on success stores both the firmware
- * artifact and a {@link BuildMetadata} document (core/cli versions, MI-117) via {@link ObjectStorage} (MI-104).
- * In production {@link #processNext} runs inside the isolated build-worker container (MI-112).
+ * Hardened build pipeline connecting API, queue, isolated ephemeral workspace, S3 object storage, and
+ * {@link Compiler} (P0-01 / P1-05 / P1-06 / P1-08 / P1-09).
+ *
+ * <p>Security & correctness invariants:
+ * <ul>
+ *   <li>{@code sourceRef} is strictly resolved as an owner-scoped object key in {@link ObjectStorage} — never as a local filesystem path.</li>
+ *   <li>Missing source objects fail terminally with {@code SOURCE_NOT_FOUND}; never silently substituted with a starter sketch.</li>
+ *   <li>ZIP extraction preserves relative directory structure and enforces per-entry, total-byte, depth, count, duplicate-path, and traversal limits.</li>
+ *   <li>Cancellation is checked before and after compilation; deterministic compiler errors move the queue item directly to {@code DEAD}.</li>
+ * </ul>
  */
 public class BuildPipeline {
 
-    private static final Duration LEASE = Duration.ofMinutes(5);
-    private static final Duration ARTIFACT_RETENTION = Duration.ofDays(30);
-    private static final int MAX_ATTEMPTS = 3;
+    static final Duration DEFAULT_LEASE = Duration.ofMinutes(5);
+    static final int DEFAULT_MAX_ATTEMPTS = 3;
+    private static final int MAX_ZIP_ENTRIES = 200;
+    private static final int MAX_ZIP_ENTRY_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_ZIP_DEPTH = 8;
+    private static final Duration METADATA_RETENTION = Duration.ofDays(30);
 
     private final BuildService builds;
     private final JobQueue queue;
@@ -42,7 +58,12 @@ public class BuildPipeline {
     private final ObjectStorage storage;
     private final String workerId;
 
-    public BuildPipeline(BuildService builds, JobQueue queue, Compiler compiler, ObjectStorage storage, String workerId) {
+    public BuildPipeline(
+            BuildService builds,
+            JobQueue queue,
+            Compiler compiler,
+            ObjectStorage storage,
+            String workerId) {
         this.builds = builds;
         this.queue = queue;
         this.compiler = compiler;
@@ -50,54 +71,90 @@ public class BuildPipeline {
         this.workerId = workerId;
     }
 
+    /** Submits a build: creates the {@link BuildJob} and enqueues a job for a worker to claim. */
     public String submit(String ownerId, CreateBuildRequest request, String idempotencyKey, Instant now) {
         BuildJob job = builds.create(ownerId, idempotencyKey, request);
-        BuildJobSpec spec = new BuildJobSpec(ownerId, request.boardFqbn(), request.sourceRef(), job.correlationId());
-        queue.enqueue(job.id(), "build", spec.encode(), MAX_ATTEMPTS, now);
+        if (queue.find(job.id()).isEmpty()) {
+            BuildJobSpec spec = new BuildJobSpec(ownerId, request.boardFqbn(), request.sourceRef(), job.correlationId());
+            queue.enqueue(job.id(), "build", spec.encode(), DEFAULT_MAX_ATTEMPTS, now);
+        }
         return job.id();
     }
 
+    /** Claims and runs the next queued build with lease heartbeats and cancellation guards. */
     public Optional<BuildJob> processNext(Instant now) {
-        Optional<Job> claimed = queue.claim(workerId, now, LEASE);
+        Optional<Job> claimed = queue.claim(workerId, now, DEFAULT_LEASE);
         if (claimed.isEmpty()) {
             return Optional.empty();
         }
         Job q = claimed.get();
         BuildJobSpec spec = BuildJobSpec.parse(q.payload());
-
         String previousCid = MDC.get(CorrelationIds.MDC_KEY);
         if (spec.correlationId() != null) {
             MDC.put(CorrelationIds.MDC_KEY, spec.correlationId());
         }
+
+        if (builds.isCancelled(q.id())) {
+            queue.cancel(q.id(), Instant.now());
+            return Optional.of(builds.get(spec.ownerId(), q.id()));
+        }
+
         EphemeralWorkspace ephemeral = null;
+        ScheduledExecutorService hbPool = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "microide-lease-hb");
+            t.setDaemon(true);
+            return t;
+        });
+        ScheduledFuture<?> heartbeat = hbPool.scheduleAtFixedRate(
+                () -> queue.heartbeat(q.id(), workerId, Instant.now(), DEFAULT_LEASE),
+                30, 30, TimeUnit.SECONDS);
+
         try {
             builds.start(q.id());
             Consumer<String> logSink = line -> builds.appendLog(q.id(), "INFO", line);
-            String effectiveSourceRef = spec.sourceRef();
-            if (compiler instanceof ArduinoCliCompiler) {
-                MaterializedSource materialized = materializeSource(spec, logSink);
-                ephemeral = materialized.workspace();
-                effectiveSourceRef = materialized.sourcePath();
+            MaterializedSource materialized = materializeSource(spec, logSink);
+            ephemeral = materialized.workspace();
+            String effectiveSourceRef = materialized.sourcePath();
+
+            if (builds.isCancelled(q.id())) {
+                queue.cancel(q.id(), Instant.now());
+                return Optional.of(builds.get(spec.ownerId(), q.id()));
             }
+
             Compiler.CompileOutcome outcome = compiler.compile(
                     new Compiler.CompileRequest(resolveCompileFqbn(spec.boardFqbn()), effectiveSourceRef),
                     logSink);
 
+            if (builds.isCancelled(q.id())) {
+                queue.cancel(q.id(), Instant.now());
+                return Optional.of(builds.get(spec.ownerId(), q.id()));
+            }
+
             if (outcome.success()) {
                 BuildJob done = builds.succeed(q.id(), outcome.firmware());
                 storeMetadata(spec, q.id(), outcome.firmware(), now);
-                queue.complete(q.id(), workerId, now);
+                queue.complete(q.id(), workerId, Instant.now());
                 return Optional.of(done);
             }
+            // Deterministic compile error: terminal failure (do NOT requeue an already-FAILED build!).
             BuildJob failed = builds.fail(q.id(), outcome.message());
-            queue.fail(q.id(), workerId, outcome.message(), now);
+            queue.failTerminal(q.id(), workerId, outcome.message(), Instant.now());
+            return Optional.of(failed);
+        } catch (SourceNotFoundException | InvalidSourceArchiveException e) {
+            // Deterministic source error: terminal failure, no retry.
+            builds.appendLog(q.id(), "ERROR", e.getMessage());
+            BuildJob failed = builds.fail(q.id(), e.getMessage());
+            queue.failTerminal(q.id(), workerId, e.getMessage(), Instant.now());
             return Optional.of(failed);
         } catch (IOException e) {
             String msg = "failed to prepare build workspace: " + e.getMessage();
+            builds.appendLog(q.id(), "ERROR", msg);
             BuildJob failed = builds.fail(q.id(), msg);
-            queue.fail(q.id(), workerId, msg, now);
+            queue.failTerminal(q.id(), workerId, msg, Instant.now());
             return Optional.of(failed);
         } finally {
+            heartbeat.cancel(true);
+            hbPool.shutdownNow();
             if (ephemeral != null) {
                 ephemeral.close();
             }
@@ -112,36 +169,46 @@ public class BuildPipeline {
     private record MaterializedSource(String sourcePath, EphemeralWorkspace workspace) {
     }
 
+    private static final class SourceNotFoundException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        SourceNotFoundException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class InvalidSourceArchiveException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        InvalidSourceArchiveException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Loads the user's immutable source snapshot strictly from owner-scoped {@link ObjectStorage}.
+     * Never resolves client-supplied {@code sourceRef} as a local filesystem path and never falls back to a starter sketch.
+     */
     private MaterializedSource materializeSource(BuildJobSpec spec, Consumer<String> onLog) throws IOException {
         String ref = spec.sourceRef();
-        try {
-            Path existing = Path.of(ref);
-            if (Files.exists(existing)) {
-                return new MaterializedSource(ref, null);
-            }
-            if (existing.isAbsolute()) {
-                return new MaterializedSource(ref, null);
-            }
-        } catch (InvalidPathException ignored) {
-            // Non-path source references (e.g. object keys) are resolved via ObjectStorage below.
+        if (!storage.exists(spec.ownerId(), ref)) {
+            throw new SourceNotFoundException("SOURCE_NOT_FOUND: source snapshot '" + ref + "' does not exist");
         }
 
         EphemeralWorkspace ws = EphemeralWorkspace.create();
         Path sketchDir = ws.root().resolve("sketch");
         Files.createDirectories(sketchDir);
         try {
-            if (storage.exists(spec.ownerId(), ref)) {
-                byte[] bytes = storage.get(spec.ownerId(), ref);
-                if (isZip(bytes)) {
-                    extractZipSketch(bytes, sketchDir);
-                    onLog.accept("[source] Extracted project archive from S3: " + ref);
-                } else {
-                    Files.write(sketchDir.resolve("sketch.ino"), bytes);
-                    onLog.accept("[source] Loaded sketch source from S3: " + ref);
-                }
+            byte[] bytes = storage.get(spec.ownerId(), ref);
+            if (isZip(bytes)) {
+                extractZipSketch(bytes, sketchDir);
+                onLog.accept("[source] Extracted project snapshot from S3: " + ref);
             } else {
-                Files.writeString(sketchDir.resolve("sketch.ino"), defaultStarterSketch(spec.boardFqbn()));
-                onLog.accept("[source] Materialized starter sketch for '" + ref + "'");
+                if (bytes.length > MAX_ZIP_ENTRY_BYTES) {
+                    throw new InvalidSourceArchiveException("SOURCE_TOO_LARGE: sketch exceeds 2 MiB limit");
+                }
+                Files.write(sketchDir.resolve("sketch.ino"), bytes);
+                onLog.accept("[source] Loaded sketch source from S3: " + ref);
             }
             return new MaterializedSource(sketchDir.toString(), ws);
         } catch (IOException | RuntimeException e) {
@@ -154,84 +221,146 @@ public class BuildPipeline {
         return bytes.length >= 4 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4;
     }
 
-    private static void extractZipSketch(byte[] zipBytes, Path sketchDir) throws IOException {
+    /**
+     * Hardened ZIP extractor (P1-08): preserves relative directory tree, strips optional leading {@code src/}
+     * prefix so headers and sketch live together for {@code arduino-cli}, rejects traversal / duplicates / oversized archives.
+     */
+    static void extractZipSketch(byte[] zipBytes, Path sketchDir) throws IOException {
         Path normalizedRoot = sketchDir.toAbsolutePath().normalize();
-        boolean hasMainIno = false;
+        Set<String> seenPaths = new HashSet<>();
+        boolean hasSketchIno = false;
         Path firstIno = null;
+        int entries = 0;
+        long totalBytes = 0;
+
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry;
-            int count = 0;
             while ((entry = zis.getNextEntry()) != null) {
-                if (++count > 200) {
-                    throw new IOException("archive exceeds 200 entries");
-                }
                 if (entry.isDirectory()) {
                     continue;
                 }
-                String name = entry.getName().replace('\\', '/');
-                if (name.startsWith("/") || name.contains("..")) {
-                    throw new IOException("unsafe archive entry path: " + name);
+                entries++;
+                if (entries > MAX_ZIP_ENTRIES) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: exceeds maximum of " + MAX_ZIP_ENTRIES + " files");
                 }
-                String baseName = Path.of(name).getFileName().toString();
-                if (!(baseName.endsWith(".ino") || baseName.endsWith(".cpp") || baseName.endsWith(".c")
-                        || baseName.endsWith(".h") || baseName.endsWith(".hpp"))) {
+                String rawName = entry.getName();
+                if (rawName == null || rawName.isBlank() || rawName.contains("\\") || rawName.startsWith("/")) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: unsafe entry path '" + rawName + "'");
+                }
+                String normalized = normalizeRelativeEntry(rawName);
+                if (normalized == null) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: path traversal or excessive depth in '" + rawName + "'");
+                }
+                if (!seenPaths.add(normalized.toLowerCase(Locale.ROOT))) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: duplicate path '" + normalized + "'");
+                }
+                if (!isSupportedSourceFile(normalized)) {
                     continue;
                 }
-                Path dest = normalizedRoot.resolve(baseName).normalize();
-                if (!dest.startsWith(normalizedRoot)) {
-                    throw new IOException("unsafe destination path: " + name);
+
+                byte[] content = readBounded(zis, MAX_ZIP_ENTRY_BYTES, normalized);
+                totalBytes += content.length;
+                if (totalBytes > MAX_ZIP_TOTAL_BYTES) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: total uncompressed size exceeds 10 MiB");
                 }
-                Files.write(dest, zis.readNBytes(2 * 1024 * 1024));
-                if ("sketch.ino".equals(baseName)) {
-                    hasMainIno = true;
-                } else if (baseName.endsWith(".ino") && firstIno == null) {
-                    firstIno = dest;
+
+                Path target = normalizedRoot.resolve(normalized).normalize();
+                if (!target.startsWith(normalizedRoot)) {
+                    throw new InvalidSourceArchiveException("INVALID_ARCHIVE: entry escapes workspace root");
+                }
+                Files.createDirectories(target.getParent());
+                Files.write(target, content);
+
+                if (normalized.equals("sketch.ino")) {
+                    hasSketchIno = true;
+                } else if (firstIno == null && normalized.toLowerCase(Locale.ROOT).endsWith(".ino")) {
+                    firstIno = target;
                 }
             }
         }
-        if (!hasMainIno && firstIno != null) {
-            Files.move(firstIno, normalizedRoot.resolve("sketch.ino"));
+        if (!hasSketchIno) {
+            if (firstIno != null) {
+                Files.move(firstIno, normalizedRoot.resolve("sketch.ino"));
+            } else {
+                throw new InvalidSourceArchiveException("INVALID_ARCHIVE: archive does not contain an .ino sketch file");
+            }
         }
     }
 
-    private static String defaultStarterSketch(String boardFqbn) {
-        int ledPin = (boardFqbn != null && boardFqbn.startsWith("esp32:")) ? 2 : 13;
-        return "// MicroIDE Cloud Build Starter Sketch (" + boardFqbn + ")\n"
-                + "#include <Arduino.h>\n\n"
-                + "constexpr int kLedPin = " + ledPin + ";\n\n"
-                + "void setup() {\n"
-                + "  pinMode(kLedPin, OUTPUT);\n"
-                + "}\n\n"
-                + "void loop() {\n"
-                + "  digitalWrite(kLedPin, HIGH);\n"
-                + "  delay(500);\n"
-                + "  digitalWrite(kLedPin, LOW);\n"
-                + "  delay(500);\n"
-                + "}\n";
-    }
-
-    private void storeMetadata(BuildJobSpec spec, String buildId, byte[] firmware, Instant now) {
-        ToolchainInfo toolchain = (compiler instanceof ToolchainProbe probe)
-                ? probe.detectToolchain(spec.boardFqbn())
-                : ToolchainInfo.unknown();
-        BuildMetadata metadata = new BuildMetadata(buildId, spec.boardFqbn(), Checksums.sha256Hex(firmware), toolchain, now);
-        storage.put(spec.ownerId(), metadataKey(buildId), metadata.toJson().getBytes(StandardCharsets.UTF_8), null, ARTIFACT_RETENTION);
-    }
-
-    public static String resolveCompileFqbn(String boardFqbn) {
-        if (boardFqbn == null) {
-            return "";
+    private static String normalizeRelativeEntry(String rawName) {
+        String cleaned = rawName.replaceAll("^\\./+", "");
+        if (cleaned.startsWith("src/")) {
+            cleaned = cleaned.substring("src/".length());
         }
-        return switch (boardFqbn) {
+        if (cleaned.isBlank()) {
+            return null;
+        }
+        String[] segments = cleaned.split("/");
+        if (segments.length > MAX_ZIP_DEPTH) {
+            return null;
+        }
+        for (String seg : segments) {
+            if (seg.isEmpty() || seg.equals(".") || seg.equals("..") || seg.indexOf('\0') >= 0) {
+                return null;
+            }
+        }
+        return String.join("/", segments);
+    }
+
+    private static boolean isSupportedSourceFile(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".ino") || lower.endsWith(".h") || lower.endsWith(".hpp")
+                || lower.endsWith(".cpp") || lower.endsWith(".c");
+    }
+
+    private static byte[] readBounded(ZipInputStream zis, int maxBytes, String entryName) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = zis.read(buf)) >= 0) {
+            total += n;
+            if (total > maxBytes) {
+                throw new InvalidSourceArchiveException("INVALID_ARCHIVE: entry '" + entryName + "' exceeds 2 MiB limit");
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    /** Maps alias/CH340G board IDs to the exact FQBN accepted by arduino-cli. */
+    static String resolveCompileFqbn(String fqbn) {
+        if (fqbn == null) {
+            return "arduino:avr:uno";
+        }
+        return switch (fqbn) {
             case "arduino:avr:unoch340g" -> "arduino:avr:uno";
             case "arduino:avr:nano_ch340g" -> "arduino:avr:nano";
             case "arduino:avr:mega_ch340g" -> "arduino:avr:mega";
             case "arduino:avr:pro3v3" -> "arduino:avr:pro:cpu=8MHzatmega328";
-            default -> boardFqbn;
+            default -> fqbn;
         };
     }
 
-    public static String metadataKey(String buildId) {
+    static String metadataKey(String buildId) {
         return "builds/" + buildId + "/metadata.json";
+    }
+
+    private void storeMetadata(BuildJobSpec spec, String buildId, byte[] firmware, Instant now) {
+        String format = spec.boardFqbn() != null && spec.boardFqbn().startsWith("arduino:avr:")
+                ? "intel-hex"
+                : "raw-bin";
+        ToolchainInfo tc = (compiler instanceof ToolchainProbe probe)
+                ? probe.detectToolchain(resolveCompileFqbn(spec.boardFqbn()))
+                : ToolchainInfo.unknown();
+        String sha = Checksums.sha256Hex(firmware);
+        String json = "{\"buildId\":\"" + buildId + "\",\"boardFqbn\":\"" + spec.boardFqbn()
+                + "\",\"sourceRef\":\"" + spec.sourceRef() + "\",\"format\":\"" + format
+                + "\",\"coreId\":\"" + tc.coreId() + "\",\"coreVersion\":\"" + tc.coreVersion()
+                + "\",\"cliVersion\":\"" + tc.cliVersion() + "\",\"firmwareSha256\":\"" + sha
+                + "\",\"sizeBytes\":" + firmware.length
+                + ",\"workerId\":\"" + workerId + "\",\"builtAt\":\"" + now + "\"}";
+        storage.put(spec.ownerId(), metadataKey(buildId),
+                json.getBytes(StandardCharsets.UTF_8), null, METADATA_RETENTION);
     }
 }

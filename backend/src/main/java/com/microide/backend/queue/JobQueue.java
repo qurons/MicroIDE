@@ -26,8 +26,13 @@ public interface JobQueue {
 
     boolean complete(String jobId, String workerId, Instant now);
 
-    /** Records a failure: requeues for retry while attempts remain, otherwise moves to DEAD. */
+    /** Records a retryable failure: requeues for retry while attempts remain, otherwise moves to DEAD. */
     boolean fail(String jobId, String workerId, String error, Instant now);
+
+    /** Records a terminal (non-retryable) failure such as a deterministic compiler error; moves straight to DEAD. */
+    default boolean failTerminal(String jobId, String workerId, String error, Instant now) {
+        return fail(jobId, workerId, error, now);
+    }
 
     boolean cancel(String jobId, Instant now);
 

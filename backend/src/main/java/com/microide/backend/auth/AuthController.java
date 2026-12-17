@@ -180,7 +180,7 @@ class AuthController {
 
     @PostMapping("/refresh")
     TokenPair refresh(@RequestBody TokenRequest request) {
-        TokenPair refreshed = tokens.refresh(request.refreshToken());
+        TokenPair refreshed = tokens.refresh(request.refreshToken(), authService::isAccountActive);
         audit.record("token-holder", "auth.token.refresh", "session", "-", AuditEvent.AuditOutcome.SUCCESS);
         return refreshed;
     }

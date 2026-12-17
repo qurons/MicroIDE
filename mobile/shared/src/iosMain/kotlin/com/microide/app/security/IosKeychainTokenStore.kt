@@ -15,6 +15,8 @@ import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFAllocatorDefault
 import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
@@ -38,11 +40,14 @@ import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
 /**
- * iOS Keychain-backed [SecureTokenStore] (MI-150 / MI-162, MASVS-STORAGE-1).
+ * iOS Keychain-backed [SecureTokenStore] (MI-150 / MI-162 / P1-04, MASVS-STORAGE-1).
  *
  * Persists authentication tokens as a generic Keychain item scoped to this device only
  * (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never backed up to iCloud). Tokens are never written
  * to `NSUserDefaults` or SQLite.
+ *
+ * Uses `kCFTypeDictionaryKeyCallBacks` and `kCFTypeDictionaryValueCallBacks` so Core Foundation retains
+ * every inserted key/value until the dictionary itself is released — preventing dangling CF pointers.
  */
 class IosKeychainTokenStore(
     private val service: String = "com.microide.auth",
@@ -51,15 +56,18 @@ class IosKeychainTokenStore(
 
     override fun read(): AuthTokens? = memScoped {
         val query = baseQuery(returnData = true)
-        val result = alloc<CFTypeRefVar>()
-        val status = SecItemCopyMatching(query, result.ptr)
-        CFRelease(query)
-        if (status != errSecSuccess || result.value == null) return null
-        val data = CFBridgingRelease(result.value) as? NSData ?: return null
-        val text = NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString() ?: return null
-        val sep = text.indexOf('\n')
-        if (sep <= 0) return null
-        AuthTokens(text.substring(0, sep), text.substring(sep + 1))
+        try {
+            val result = alloc<CFTypeRefVar>()
+            val status = SecItemCopyMatching(query, result.ptr)
+            if (status != errSecSuccess || result.value == null) return null
+            val data = CFBridgingRelease(result.value) as? NSData ?: return null
+            val text = NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString() ?: return null
+            val sep = text.indexOf('\n')
+            if (sep <= 0) return null
+            AuthTokens(text.substring(0, sep), text.substring(sep + 1))
+        } finally {
+            CFRelease(query)
+        }
     }
 
     override fun save(tokens: AuthTokens) {
@@ -69,32 +77,50 @@ class IosKeychainTokenStore(
         val nsData = (payload as NSString).dataUsingEncoding(NSUTF8StringEncoding) ?: return
         val query = baseQuery(returnData = false)
         val retainedData = CFBridgingRetain(nsData)
-        CFDictionaryAddValue(query, kSecValueData, retainedData)
-        CFDictionaryAddValue(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
-        SecItemAdd(query, null)
-        if (retainedData != null) CFRelease(retainedData)
-        CFRelease(query)
+        try {
+            if (retainedData != null) {
+                CFDictionaryAddValue(query, kSecValueData, retainedData)
+            }
+            CFDictionaryAddValue(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            val status = SecItemAdd(query, null)
+            check(status == errSecSuccess) { "iOS Keychain SecItemAdd failed with OSStatus=$status" }
+        } finally {
+            if (retainedData != null) CFRelease(retainedData)
+            CFRelease(query)
+        }
     }
 
     override fun clear() {
         val query = baseQuery(returnData = false)
-        SecItemDelete(query)
-        CFRelease(query)
+        try {
+            SecItemDelete(query)
+        } finally {
+            CFRelease(query)
+        }
     }
 
     private fun baseQuery(returnData: Boolean): CFDictionaryRef {
-        val dict = CFDictionaryCreateMutable(kCFAllocatorDefault, 8, null, null)!!
+        val dict = CFDictionaryCreateMutable(
+            kCFAllocatorDefault,
+            8,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        )!!
         CFDictionaryAddValue(dict, kSecClass, kSecClassGenericPassword)
         val serviceRef = CFBridgingRetain(service)
         val accountRef = CFBridgingRetain(account)
-        CFDictionaryAddValue(dict, kSecAttrService, serviceRef)
-        CFDictionaryAddValue(dict, kSecAttrAccount, accountRef)
-        if (returnData) {
-            CFDictionaryAddValue(dict, kSecReturnData, kCFBooleanTrue)
-            CFDictionaryAddValue(dict, kSecMatchLimit, kSecMatchLimitOne)
+        try {
+            if (serviceRef != null) CFDictionaryAddValue(dict, kSecAttrService, serviceRef)
+            if (accountRef != null) CFDictionaryAddValue(dict, kSecAttrAccount, accountRef)
+            if (returnData) {
+                CFDictionaryAddValue(dict, kSecReturnData, kCFBooleanTrue)
+                CFDictionaryAddValue(dict, kSecMatchLimit, kSecMatchLimitOne)
+            }
+        } finally {
+            // Safe to balance CFBridgingRetain here because dict holds its own strong references via kCFTypeDictionaryValueCallBacks
+            if (serviceRef != null) CFRelease(serviceRef)
+            if (accountRef != null) CFRelease(accountRef)
         }
-        if (serviceRef != null) CFRelease(serviceRef)
-        if (accountRef != null) CFRelease(accountRef)
         return dict
     }
 }

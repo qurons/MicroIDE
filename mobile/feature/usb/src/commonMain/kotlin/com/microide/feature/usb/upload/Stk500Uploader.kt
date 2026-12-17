@@ -7,20 +7,25 @@ import com.microide.feature.usb.serial.SerialTransport
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Arduino Uno (ATmega16U2 USB bootloader) firmware uploader using the STK500 v1 protocol over a
- * [SerialTransport] (MI-125). State machine: `get_sync → (load_address → load_page → page_erase →
- * page_write) per flash page → leave_programming_mode`, mirroring avrdude's `arduino` protocol.
+ * Real AVR STK500v1 / Optiboot firmware uploader over [SerialTransport] (MI-125 / P0-04).
  *
- * Byte-exact CRC / timing / DTR bootloader-entry are validated against real hardware in MI-155; the command
- * sequence, addressing, page flow and status handling are exercised here against [FakeArduinoBootloader].
- * Built on the MI-123 [FirmwareUploader] contract so the UI stays library-agnostic.
+ * Implements byte-exact `avrdude -c arduino` wire framing:
+ * - Decodes ASCII Intel HEX (`.hex` produced by `arduino-cli` for AVR) into raw flash bytes via [IntelHexParser]
+ * - Pulses DTR/RTS auto-reset to enter Optiboot on Uno/Nano/Pro Mini
+ * - `STK_GET_SYNC (0x30 0x20)` -> `STK_ENTER_PROGMODE (0x50 0x20)` ->
+ *   per flash page: `STK_LOAD_ADDRESS (0x55 addrLo addrHi 0x20)` + `STK_PROG_PAGE (0x64 lenHi lenLo 'F' <bytes> 0x20)` ->
+ *   `STK_LEAVE_PROGMODE (0x51 0x20)`
  */
-class Stk500Uploader : FirmwareUploader {
+class Stk500Uploader(
+    private val autoResetPulseMs: Long = 100L,
+    private val postResetBootloaderWaitMs: Long = 250L,
+) : FirmwareUploader {
 
     override val protocol: UploadProtocol = UploadProtocol.AVR_STK500
 
@@ -40,27 +45,48 @@ class Stk500Uploader : FirmwareUploader {
             if (artifact.bytes.isEmpty()) throw StkException(AppError.Validation("bytes", "upload.empty_artifact"))
             options.validate().let { if (it is AppResult.Failure) throw StkException(it.error) }
 
-            val total = artifact.bytes.size
+            val rawFirmware = if (IntelHexParser.isIntelHex(artifact.bytes)) {
+                try {
+                    IntelHexParser.parse(artifact.bytes)
+                } catch (e: IllegalArgumentException) {
+                    throw StkException(AppError.Validation("intel_hex", e.message ?: "Invalid Intel HEX image"))
+                }
+            } else {
+                artifact.bytes
+            }
+
+            val total = rawFirmware.size
             onEvent(UploadEvent.Started(total, protocol))
             onEvent(UploadEvent.Handshaking)
+            pulseAutoReset(transport)
+            reader.drain()
             getSync(reader, transport)
+            command(reader, transport, byteArrayOf(STK_ENTER_PROGMODE.toByte(), CRC_EOP.toByte()))
 
             val pageSize = options.chunkSize
             var offset = 0
             while (offset < total) {
                 if (!coroutineContext.isActive) throw StkException(AppError.Device(DeviceKind.DISCONNECTED, "cancelled"))
                 val end = minOf(offset + pageSize, total)
-                val page = artifact.bytes.copyOfRange(offset, end)
+                val page = rawFirmware.copyOfRange(offset, end)
                 val wordAddress = offset / 2
-                command(reader, transport, CM_LOAD_ADDRESS, addressBytes(wordAddress))
-                loadPage(reader, transport, page)
-                command(reader, transport, CM_PAGE_ERASE, addressBytes(wordAddress))
-                command(reader, transport, CM_PAGE_WRITE, addressBytes(wordAddress))
+                // STK_LOAD_ADDRESS: 16-bit little-endian word address
+                command(
+                    reader,
+                    transport,
+                    byteArrayOf(
+                        STK_LOAD_ADDRESS.toByte(),
+                        (wordAddress and 0xFF).toByte(),
+                        ((wordAddress ushr 8) and 0xFF).toByte(),
+                        CRC_EOP.toByte(),
+                    ),
+                )
+                progPage(reader, transport, page)
                 offset = end
                 onEvent(UploadEvent.Progress(offset, total))
             }
 
-            command(reader, transport, CM_LEAVE_BOOT, ByteArray(0))
+            command(reader, transport, byteArrayOf(STK_LEAVE_PROGMODE.toByte(), CRC_EOP.toByte()))
             onEvent(UploadEvent.Rebooting)
             onEvent(UploadEvent.Succeeded(total))
             UploadResult.Success(total) as UploadResult
@@ -75,9 +101,20 @@ class Stk500Uploader : FirmwareUploader {
         result
     }
 
+    private suspend fun pulseAutoReset(transport: SerialTransport) {
+        if (autoResetPulseMs <= 0L && postResetBootloaderWaitMs <= 0L) return
+        runCatching {
+            transport.setControlLines(dtr = false, rts = false)
+            if (autoResetPulseMs > 0L) delay(autoResetPulseMs)
+            transport.setControlLines(dtr = true, rts = true)
+            if (postResetBootloaderWaitMs > 0L) delay(postResetBootloaderWaitMs)
+        }
+    }
+
     private suspend fun getSync(reader: ByteReader, transport: SerialTransport) {
+        val syncFrame = byteArrayOf(STK_GET_SYNC.toByte(), CRC_EOP.toByte())
         repeat(SYNC_ATTEMPTS) {
-            transport.write(byteArrayOf(CM_GET_SYNC.toByte()))
+            transport.write(syncFrame)
             val inSync = withTimeoutOrNull(SYNC_TIMEOUT_MS) {
                 val first = reader.readByte()
                 val second = reader.readByte()
@@ -85,40 +122,36 @@ class Stk500Uploader : FirmwareUploader {
             } ?: false
             if (inSync) return
         }
-        throw StkException(AppError.Device(DeviceKind.NOT_FOUND, "Arduino bootloader is not responding to GET_SYNC"))
+        throw StkException(AppError.Device(DeviceKind.NOT_FOUND, "Arduino bootloader is not responding to STK_GET_SYNC"))
     }
 
-    private suspend fun loadPage(reader: ByteReader, transport: SerialTransport, page: ByteArray) {
-        val crc = crc16(page)
-        val payload = ByteArray(2 + page.size + 2)
-        payload[0] = ((page.size ushr 8) and 0xFF).toByte()
-        payload[1] = (page.size and 0xFF).toByte()
-        page.copyInto(payload, 2)
-        payload[2 + page.size] = ((crc ushr 8) and 0xFF).toByte()
-        payload[3 + page.size] = (crc and 0xFF).toByte()
-        command(reader, transport, CM_LOAD_PAGE, payload)
+    private suspend fun progPage(reader: ByteReader, transport: SerialTransport, page: ByteArray) {
+        // STK_PROG_PAGE: [0x64, lenHi, lenLo, 'F' (0x46), <page bytes...>, CRC_EOP (0x20)]
+        val frame = ByteArray(4 + page.size + 1)
+        frame[0] = STK_PROG_PAGE.toByte()
+        frame[1] = ((page.size ushr 8) and 0xFF).toByte()
+        frame[2] = (page.size and 0xFF).toByte()
+        frame[3] = MEMTYPE_FLASH.toByte()
+        page.copyInto(frame, destinationOffset = 4)
+        frame[4 + page.size] = CRC_EOP.toByte()
+        command(reader, transport, frame)
     }
 
-    private suspend fun command(reader: ByteReader, transport: SerialTransport, opcode: Int, payload: ByteArray) {
-        transport.write(byteArrayOf(opcode.toByte()) + payload)
-        val inSync = reader.readByte()
+    private suspend fun command(reader: ByteReader, transport: SerialTransport, frame: ByteArray) {
+        transport.write(frame)
+        val inSync = withTimeoutOrNull(CMD_TIMEOUT_MS) { reader.readByte() }
+            ?: throw StkException(AppError.Device(DeviceKind.IO, "bootloader timed out waiting for STK_INSYNC"))
         if (inSync != STK_INSYNC) {
             val hex = inSync.and(0xFF).toString(16).uppercase().padStart(2, '0')
             throw StkException(AppError.Device(DeviceKind.IO, "bootloader out of sync (0x$hex)"))
         }
-        val status = reader.readByte()
+        val status = withTimeoutOrNull(CMD_TIMEOUT_MS) { reader.readByte() }
+            ?: throw StkException(AppError.Device(DeviceKind.IO, "bootloader timed out waiting for STK_OK"))
         if (status != STK_OK) {
             val hex = status.and(0xFF).toString(16).uppercase().padStart(2, '0')
             throw StkException(AppError.Device(DeviceKind.IO, "bootloader status 0x$hex"))
         }
     }
-
-    private fun addressBytes(wordAddress: Int): ByteArray = byteArrayOf(
-        ((wordAddress ushr 24) and 0xFF).toByte(),
-        ((wordAddress ushr 16) and 0xFF).toByte(),
-        ((wordAddress ushr 8) and 0xFF).toByte(),
-        (wordAddress and 0xFF).toByte(),
-    )
 
     private class ByteReader {
         private val buffer = ArrayDeque<Byte>()
@@ -127,6 +160,13 @@ class Stk500Uploader : FirmwareUploader {
         fun feed(chunk: ByteArray) {
             for (byte in chunk) buffer.addLast(byte)
             repeat(chunk.size) { signal.trySend(Unit) }
+        }
+
+        fun drain() {
+            buffer.clear()
+            while (signal.tryReceive().isSuccess) {
+                // drain stale signals
+            }
         }
 
         suspend fun readByte(): Int {
@@ -140,16 +180,18 @@ class Stk500Uploader : FirmwareUploader {
     private class StkException(val error: AppError) : RuntimeException()
 
     companion object {
-        private const val CM_GET_SYNC = 0x30
-        private const val CM_LOAD_ADDRESS = 0x46
-        private const val CM_PAGE_ERASE = 0x47
-        private const val CM_PAGE_WRITE = 0x48
-        private const val CM_LOAD_PAGE = 0x64
-        private const val CM_LEAVE_BOOT = 0x55
-        private const val STK_INSYNC = 0x14
         private const val STK_OK = 0x10
-        private const val SYNC_ATTEMPTS = 5
-        private const val SYNC_TIMEOUT_MS = 1000L
+        private const val STK_INSYNC = 0x14
+        private const val CRC_EOP = 0x20
+        private const val STK_GET_SYNC = 0x30
+        private const val STK_ENTER_PROGMODE = 0x50
+        private const val STK_LEAVE_PROGMODE = 0x51
+        private const val STK_LOAD_ADDRESS = 0x55
+        private const val STK_PROG_PAGE = 0x64
+        private const val MEMTYPE_FLASH = 0x46 // 'F'
+        private const val SYNC_ATTEMPTS = 8
+        private const val SYNC_TIMEOUT_MS = 400L
+        private const val CMD_TIMEOUT_MS = 2000L
     }
 }
 

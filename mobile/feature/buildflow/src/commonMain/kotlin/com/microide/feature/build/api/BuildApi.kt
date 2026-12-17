@@ -8,8 +8,22 @@ data class BuildDto(val id: String, val status: String, val error: String? = nul
 
 data class BuildLogDto(val seq: Long, val level: String, val message: String)
 
+/** Immutable uploaded source snapshot returned by `POST /api/v1/builds/sources` (P0-01). */
+data class SourceSnapshotDto(
+    val sourceRef: String,
+    val sizeBytes: Long,
+    val sha256: String,
+)
+
 /** Thrown by a {@link BuildApi} when the backend is unreachable (offline) — drives the Offline UI state. */
 class BuildApiUnavailableException(message: String) : RuntimeException(message)
+
+/**
+ * Thrown by a {@link BuildApi} when the backend responded with a non-2xx HTTP status (401/403/400/429/5xx)
+ * or integrity check failure (P1-11 / P1-13) — distinct from network-offline so auth/validation errors
+ * surface accurately instead of misreporting "Offline".
+ */
+class BuildApiHttpException(val statusCode: Int, message: String) : RuntimeException(message)
 
 /** Pinned library dependency forwarded in a cloud build request (MI-131 / MI-132). */
 data class BuildLockedDependency(
@@ -19,11 +33,12 @@ data class BuildLockedDependency(
 )
 
 /**
- * Client contract for the backend Build API (MI-114 / MI-115 / MI-132). The workflow depends only on this,
+ * Client contract for the backend Build API (MI-114 / MI-115 / MI-132 / P0-01). The workflow depends only on this,
  * so the transport ([KtorBuildApi] against the live backend, or [InMemoryBuildApi] for offline demos/tests)
  * is swappable.
  */
 interface BuildApi {
+    suspend fun uploadSource(zipBytes: ByteArray): SourceSnapshotDto
     suspend fun create(
         boardFqbn: String,
         sourceRef: String,
