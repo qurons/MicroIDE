@@ -60,7 +60,7 @@ MicroIDE: Arduino & ESP32 IDE
 
 **Short description (Qisqa tavsif — max 80 belgi):**
 ```text
-Android'da C/C++ kod yozing, bulutda Arduino/ESP32 kompilatsiya va Serial Monitor
+Arduino va ESP32 uchun mobil IDE: C/C++ muharrir, bulutli build, Serial Monitor
 ```
 
 **Full description (To'liq tavsif — max 4000 belgi):**
@@ -108,7 +108,7 @@ MicroIDE: Arduino & ESP32 IDE
 
 **Short description (max 80 chars):**
 ```text
-Mobile C/C++ IDE for Arduino & ESP32 with Cloud Build, Libraries & Serial Monitor
+Code Arduino & ESP32 on Android: C/C++ editor, cloud build, Serial Monitor
 ```
 
 **Full description (max 4000 chars):**
@@ -290,7 +290,7 @@ Play Console'da quyidagicha belgilang:
 |---|---|---|
 | **App Icon** | `512 × 512 px` (32-bit PNG, alpha yo'q) | Tayyor: `mobile/androidApp/src/main/ic_launcher-playstore.png` |
 | **Feature Graphic (Banner)** | `1024 × 500 px` (PNG, RGB) | Tayyor: `docs/release/feature-graphic-1024x500.png` |
-| **Phone Screenshots** | Kamida 2 ta (tavsiya: 4–6 ta), `1080 × 2400 px` (9:16) | Emulyator yoki real telefondan oling: 1) Home/Workspace, 2) C++ Editor, 3) Cloud Build Logs, 4) Board/Library Catalog, 5) Serial Monitor, 6) Profile Dark/Light |
+| **Phone Screenshots** | Kamida 2 ta (tavsiya: 4–6 ta), `1080 × 2160 px` (2:1, 24-bit PNG). Uzun tomon qisqa tomondan 2 baravardan oshmasin (shuning uchun `1080 × 2400` rad etiladi) | Tayyor: `docs/release/screenshots/phone/1-home.png` … `6-board-manager-light.png` (Home, Code Editor, Cloud Build, Serial Monitor, Library Manager, Board Manager Light) |
 | **Tablet Screenshots (ixtiyoriy)** | 7" va 10" planshet | Responsive grid ko'rinishi |
 
 ---
