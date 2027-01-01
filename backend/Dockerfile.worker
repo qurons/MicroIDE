@@ -9,7 +9,7 @@ RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
 
 FROM eclipse-temurin:21.0.6_7-jre-jammy AS runtime
 ARG TARGETARCH=amd64
-ARG ARDUINO_CLI_VERSION=1.1.1
+ARG ARDUINO_CLI_VERSION=1.6.1
 ARG AVR_CORE_VERSION=1.8.8
 ARG ESP32_CORE_VERSION=4.0.0
 ARG INSTALL_ESP32_CORE=true
