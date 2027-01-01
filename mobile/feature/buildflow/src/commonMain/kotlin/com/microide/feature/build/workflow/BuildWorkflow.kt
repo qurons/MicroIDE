@@ -5,9 +5,11 @@ import com.microide.feature.build.api.BuildApiHttpException
 import com.microide.feature.build.api.BuildApiUnavailableException
 import com.microide.feature.build.api.BuildLockedDependency
 import com.microide.feature.build.api.WorkspaceZipPacker
+import com.microide.feature.usb.upload.Avr109Uploader
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
 import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.Stk500v2Uploader
 import com.microide.feature.usb.upload.UploaderRegistry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class BuildWorkflow(
     private val api: BuildApi,
-    private val registry: UploaderRegistry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader())),
+    private val registry: UploaderRegistry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader(), Stk500v2Uploader(), Avr109Uploader())),
     private val delay: suspend (Long) -> Unit = ::delay,
     private val pollMs: Long = 500,
     private val maxPolls: Int = 240,

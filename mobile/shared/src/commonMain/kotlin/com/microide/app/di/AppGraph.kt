@@ -73,7 +73,10 @@ import com.microide.feature.usb.serial.SerialSettings
 import com.microide.feature.usb.serial.SerialTransport
 import com.microide.feature.usb.upload.EspSerialUploader
 import com.microide.feature.usb.upload.FirmwareArtifact
+import com.microide.feature.usb.upload.Avr109Uploader
 import com.microide.feature.usb.upload.Stk500Uploader
+import com.microide.feature.usb.upload.Stk500v2Uploader
+import com.microide.feature.usb.upload.UploadProtocol
 import com.microide.feature.usb.upload.UploadEvent
 import com.microide.feature.usb.upload.UploadOptions
 import com.microide.feature.usb.upload.UploadResult
@@ -81,6 +84,7 @@ import com.microide.feature.usb.upload.UploaderRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -190,7 +194,7 @@ class AppGraph(
         val targetName = candidateDesc?.name ?: _selectedUsbDevice.value?.deviceName ?: ""
         val targetLabel = candidateDesc?.displayLabel() ?: _selectedUsbDevice.value?.label ?: "USB board"
 
-        val registry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader()))
+        val registry = UploaderRegistry(listOf(EspSerialUploader(), Stk500Uploader(), Stk500v2Uploader(), Avr109Uploader()))
         val uploader = when (val res = registry.resolve(artifact)) {
             is UploaderRegistry.Resolution.Supported -> res.uploader
             is UploaderRegistry.Resolution.UnsupportedProtocol ->
@@ -207,7 +211,13 @@ class AppGraph(
             runCatching { monitor.disconnect() }
         }
 
-        val transport = factory(targetName)
+        var portName = targetName
+        if (uploader.protocol == UploadProtocol.AVR_AVR109) {
+            onStage("Resetting $targetLabel into its bootloader (1200 bps touch)…")
+            portName = touchAndAwaitBootloader(factory, targetName)
+        }
+
+        val transport = factory(portName)
         return try {
             onStage("Opening USB serial ($targetLabel)…")
             val opened = transport.open(SerialSettings.DEFAULT)
@@ -247,6 +257,37 @@ class AppGraph(
                 runCatching { monitor.connect(workspaceScope, savedSerialSettings) }
             }
         }
+    }
+
+    /**
+     * ATmega32U4 boards (Leonardo, Micro…) enter the Caterina bootloader when their CDC port is opened at
+     * 1200 bps and closed. The board then re-enumerates as a new USB device with a bootloader PID for ~8 s.
+     * Returns that new device's name, or [targetName] when none shows up (e.g. the user double-tapped RESET
+     * already); the AVR109 uploader then reports a clear "bootloader not responding" error.
+     */
+    private suspend fun touchAndAwaitBootloader(factory: (String) -> SerialTransport, targetName: String): String {
+        val before = _attachedUsbDevices.value.map { it.name }.toSet()
+        val touch = factory(targetName)
+        runCatching {
+            if (touch.open(SerialSettings.DEFAULT.copy(baudRate = 1200)) is AppResult.Success) {
+                touch.setControlLines(dtr = false, rts = false)
+            }
+        }
+        runCatching { touch.close() }
+        var permissionRequested = false
+        repeat(BOOTLOADER_WAIT_STEPS) {
+            delay(BOOTLOADER_POLL_MS)
+            val fresh = _attachedUsbDevices.value.firstOrNull { it.name !in before }
+            if (fresh != null) {
+                if (!fresh.hasPermission) {
+                    if (!permissionRequested) usbDeviceSource?.requestPermission(fresh)
+                    permissionRequested = true
+                } else {
+                    return fresh.name
+                }
+            }
+        }
+        return targetName
     }
 
     /** Refreshes short-lived JWT access token via `/api/v1/auth/refresh` so Cloud Builds never fail with HTTP 401. */
@@ -595,6 +636,10 @@ class AppGraph(
     }
 
     private companion object {
+        /** Caterina stays in the bootloader ~8 s; poll for the re-enumerated port within that window. */
+        const val BOOTLOADER_WAIT_STEPS = 40
+        const val BOOTLOADER_POLL_MS = 200L
+
         const val PREF_THEME_MODE = "ui.theme_mode"
         const val PREF_LANGUAGE_SELECTED = "ui.language_selected"
         const val PREF_ONBOARDING_COMPLETED = "ui.onboarding_completed"
