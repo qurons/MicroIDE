@@ -14,7 +14,9 @@ ARG AVR_CORE_VERSION=1.8.8
 ARG ESP32_CORE_VERSION=4.0.0
 ARG INSTALL_ESP32_CORE=true
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Apply Ubuntu security updates published after the pinned base tag (Trivy CRITICAL/HIGH gate, MI-152).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
         ca-certificates curl python3 python3-serial xz-utils \
     && rm -rf /var/lib/apt/lists/* \
     && ARCH_SUFFIX=$([ "$TARGETARCH" = "arm64" ] && echo "ARM64" || echo "64bit") \

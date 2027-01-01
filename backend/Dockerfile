@@ -7,6 +7,8 @@ COPY src ./src
 RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
 
 FROM eclipse-temurin:21.0.6_7-jre-alpine AS runtime
+# Pull Alpine security fixes published after the pinned base tag (Trivy CRITICAL/HIGH gate, MI-152).
+RUN apk upgrade --no-cache
 RUN addgroup -g 10001 -S microide && adduser -u 10001 -S microide -G microide
 WORKDIR /app
 COPY --from=build /src/build/libs/*.jar /app/app.jar
